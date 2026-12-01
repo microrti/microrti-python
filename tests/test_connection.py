@@ -9,6 +9,7 @@ import pytest
 from microrti import (
     AdditionalSettingsResultCode,
     CallbackModel,
+    ConfigurationResult,
     Credentials,
     EmbeddedRti,
     FederateAmbassador,
@@ -26,7 +27,7 @@ def test_connect_and_disconnect(embedded: EmbeddedRti) -> None:
     assert not rti.is_connected()
     assert rti.callback_model() is None
     result = rti.connect(FederateAmbassador(), CallbackModel.EVOKED)
-    assert result.additional_settings_result_code in AdditionalSettingsResultCode
+    assert result == ConfigurationResult(False, False, AdditionalSettingsResultCode.SETTINGS_IGNORED, "")
     assert rti.is_connected()
     assert rti.callback_model() is CallbackModel.EVOKED
     with pytest.raises(microrti.AlreadyConnected):
@@ -55,6 +56,25 @@ def test_every_connect_variant(embedded: EmbeddedRti) -> None:
         connect()
         assert rti.is_connected()
         rti.disconnect()
+
+
+def test_the_configuration_result_of_the_embedded_rti(embedded: EmbeddedRti) -> None:
+    rti = embedded.ambassador()
+    # Without a network session the settings of the federate side, FED_* and TLS_* in any case, have no
+    # effect, readable or not, and the result says so; the RTI names the other keys, which it ignores. The
+    # address is not used: this ambassador reaches its RTI whatever the address (4.2).
+    settings = "FED_INT_HEART=5\ntls_server_name=x\nFED_NO_SUCH_SETTING=soon\ncolor=blue"
+    result = rti.connect_with_configuration(
+        None, CallbackModel.EVOKED, RtiConfiguration("anywhere", additional_settings=settings)
+    )
+    assert result == ConfigurationResult(
+        False,
+        False,
+        AdditionalSettingsResultCode.SETTINGS_IGNORED,
+        "without effect on the federate side: FED_INT_HEART, TLS_SERVER_NAME, FED_NO_SUCH_SETTING; "
+        "additional settings ignored by the RTI: color",
+    )
+    rti.disconnect()
 
 
 def test_services_need_a_connection(embedded: EmbeddedRti) -> None:
@@ -134,8 +154,10 @@ def test_every_join_variant(federation: Federation) -> None:
 def test_registered_scheme_reaches_the_embedded_rti(embedded: EmbeddedRti) -> None:
     embedded.register("embedded-test")
     rti = RtiAmbassador()
-    rti.connect_with_configuration(None, CallbackModel.EVOKED, "embedded-test:")
+    result = rti.connect_with_configuration(None, CallbackModel.EVOKED, "embedded-test:")
     assert rti.is_connected()
+    # The scheme of the address chose the connector: the address was used (4.2).
+    assert result == ConfigurationResult(False, True, AdditionalSettingsResultCode.SETTINGS_IGNORED, "")
     rti.disconnect()
     with pytest.raises(microrti.ConnectionFailed):
         rti.connect_with_configuration(None, CallbackModel.EVOKED, "no-such-scheme://nowhere")

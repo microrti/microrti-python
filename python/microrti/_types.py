@@ -65,16 +65,25 @@ class RangeBounds(NamedTuple):
 
 
 class ConfigurationResult(NamedTuple):
-    """What the RTI did with the configuration passed to Connect (4.2)."""
+    """What the RTI did with the configuration passed to Connect (4.2).
+
+    Seen from the federate, the link to the RTI is part of the RTI: the answer of the RTI is completed with
+    what the link did on the federate side. The Federate Protocol link uses the RTI address and the
+    `FED_*` and `TLS_*` additional settings itself; the link to an `EmbeddedRti` uses none of them.
+    """
 
     configuration_used: bool
     """The named configuration was found and used."""
     address_used: bool
-    """The RTI address was used."""
+    """The RTI address was used: the link reached the RTI at the address given (not at the default
+    address), or the scheme of the address chose the connector (`embedded.register`)."""
     additional_settings_result_code: AdditionalSettingsResultCode
-    """What happened to the additional settings."""
+    """What happened to the additional settings: `SETTINGS_FAILED_TO_PARSE` when the federate side or the
+    RTI could not use a line (the connection is made all the same), else `SETTINGS_APPLIED` when either
+    applied one, else the code of the RTI."""
     message: str
-    """Human readable details, possibly empty."""
+    """Human readable details, possibly empty: the settings the federate side applied, could not use (with
+    the line and the reason) or has no use for, then the message of the RTI."""
 
 
 class JoinResult(NamedTuple):

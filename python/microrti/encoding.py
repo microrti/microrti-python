@@ -19,6 +19,7 @@ How data types map to Python values:
 | --- | --- |
 | integer representations (`HLAinteger16BE` ... `HLAunsignedInteger64LE`, `HLAoctetPairBE`) | `int` |
 | `HLAfloat32BE/LE`, `HLAfloat64BE/LE` | `float` |
+| basic representations a FOM defines | `int` up to 64 bits (`float` if floating point), `bytes` above |
 | `HLAoctet`, `HLAbyte` | `int` |
 | `HLAASCIIchar`, `HLAunicodeChar` | `str` of one character |
 | `HLAboolean` | `bool` |

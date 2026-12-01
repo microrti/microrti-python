@@ -181,6 +181,40 @@ def test_fom_data_types() -> None:
         assert codec.encode("Cargo", decoded) == codec.encode("Cargo", cargo)
 
 
+def test_basic_representations_of_a_fom() -> None:
+    codec = FomCodec(
+        [
+            microrti.FomModule.content(
+                "Basics.xml",
+                """<?xml version="1.0"?>
+<objectModel xmlns="http://standards.ieee.org/IEEE1516-2025">
+  <dataTypes>
+    <basicDataRepresentations>
+      <basicData><name>Integer24BE</name><size>24</size><interpretation>Integer in the range [-2^23, 2^23 - 1]
+        </interpretation><endian>Big</endian><encoding>24-bit two's complement</encoding></basicData>
+      <basicData><name>Opaque128</name><size>128</size><interpretation>Opaque</interpretation>
+        <endian>Big</endian><encoding>16 octets</encoding></basicData>
+    </basicDataRepresentations>
+    <fixedRecordDataTypes><fixedRecordData><name>Sample</name><encoding>HLAfixedRecord</encoding>
+      <field><name>Level</name><dataType>Integer24BE</dataType></field>
+      <field><name>Flag</name><dataType>HLAoctet</dataType></field>
+    </fixedRecordData></fixedRecordDataTypes>
+  </dataTypes>
+</objectModel>""",
+            )
+        ]
+    )
+    # Three octets on a 4-octet boundary (IEEE 1516.2-2025 4.14.10): an int, not the rest of the input.
+    assert codec.encode("Integer24BE", -2) == b"\xff\xff\xfe"
+    assert codec.decode("Integer24BE", b"\xff\xff\xfe") == -2
+    assert codec.encode("Sample", {"Level": 5, "Flag": 7}) == b"\x00\x00\x05\x07"
+    assert codec.decode("Sample", b"\x00\x00\x05\x07") == {"Level": 5, "Flag": 7}
+    with pytest.raises(microrti.CouldNotEncode):
+        codec.encode("Integer24BE", 2**23)
+    # Above 64 bits, the octets as they travel.
+    assert codec.decode("Opaque128", bytes(range(16))) == bytes(range(16))
+
+
 def test_fom_codec_sources(tmp_path: Path) -> None:
     content = FOM.read_bytes()
     for modules in (

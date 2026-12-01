@@ -203,6 +203,8 @@ impl RtiAmbassador {
     ///
     /// `federate_ambassador` receives the callbacks of this connection according to `callback_model`:
     /// a `FederateAmbassador`, a callable taking one callback value, or `None` to ignore callbacks.
+    /// The `ConfigurationResult` is the answer of the RTI completed with what the link did with the
+    /// configuration.
     #[pyo3(signature = (federate_ambassador, callback_model, configuration = None, credentials = None))]
     fn connect(
         &self,

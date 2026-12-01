@@ -21,7 +21,16 @@ from pathlib import Path
 
 import microrti
 import pytest
-from microrti import CallbackModel, Credentials, ResignAction, RtiAmbassador, RtiConfiguration, callbacks
+from microrti import (
+    AdditionalSettingsResultCode,
+    CallbackModel,
+    ConfigurationResult,
+    Credentials,
+    ResignAction,
+    RtiAmbassador,
+    RtiConfiguration,
+    callbacks,
+)
 from microrti.encoding import decode, encode
 
 from .conftest import FOM, WAIT, Federate, Recorder
@@ -222,7 +231,7 @@ def test_two_python_federates_through_the_server(
 
 
 def test_connection_failures(start_rti: Callable[..., Rti], tmp_path: Path) -> None:
-    rti = start_rti("tcp", "tls", options=("--tls-self-signed",))
+    rti = start_rti("tcp", "tls", "wss", options=("--tls-self-signed",))
     ambassador = RtiAmbassador()
     # Nobody listens on a port the system has just given back.
     closed_port = rti.addresses["tcp"].rsplit(":", 1)[0] + ":1"
@@ -232,12 +241,18 @@ def test_connection_failures(start_rti: Callable[..., Rti], tmp_path: Path) -> N
             CallbackModel.EVOKED,
             RtiConfiguration(closed_port, additional_settings="FED_TIMEOUT_CONNECT=2"),
         )
-    with pytest.raises(microrti.ConnectionFailed, match="FED_NO_SUCH_SETTING"):
-        ambassador.connect_with_configuration(
-            None,
-            CallbackModel.EVOKED,
-            RtiConfiguration(rti.addresses["tcp"], additional_settings="FED_NO_SUCH_SETTING=1"),
-        )
+    # Over TLS, a TLS line the federate side cannot use may be the trust anchors written wrong: rather than
+    # connect without validating the certificate of the RTI, Connect fails and names the line. (An unusable
+    # FED_* line does not fail Connect, see test_the_configuration_result_tells_what_the_federate_side_did.)
+    for transport in ("tls", "wss"):
+        for settings in ("TLS_TRUST_ANCHORS=", "TLS_TRUST_ANCHOR=/etc/rti/ca.pem"):
+            key = settings.split("=")[0]
+            with pytest.raises(microrti.ConnectionFailed, match=f"line 1: {key}:"):
+                ambassador.connect_with_configuration(
+                    None,
+                    CallbackModel.EVOKED,
+                    RtiConfiguration(rti.addresses[transport], additional_settings=settings),
+                )
     # The certificate of the RTI does not chain to the trust anchors given: no connection.
     anchors = tmp_path / "anchors.pem"
     anchors.write_text(OTHER_CERTIFICATE)
@@ -251,6 +266,56 @@ def test_connection_failures(start_rti: Callable[..., Rti], tmp_path: Path) -> N
     ambassador.connect_with_configuration(None, CallbackModel.EVOKED, rti.addresses["tls"])
     assert ambassador.is_connected()
     ambassador.disconnect()
+
+
+def test_the_configuration_result_tells_what_the_federate_side_did(start_rti: Callable[..., Rti]) -> None:
+    address = start_rti("tcp").addresses["tcp"]
+    ambassador = RtiAmbassador()
+
+    def connect_with(address: str, settings: str) -> ConfigurationResult:
+        result = ambassador.connect_with_configuration(
+            None, CallbackModel.EVOKED, RtiConfiguration(address, additional_settings=settings)
+        )
+        # Whatever the settings, the connection is made and serves (4.2).
+        assert ambassador.is_connected()
+        ambassador.create_federation_execution("Settings", FOM)
+        ambassador.destroy_federation_execution("Settings")
+        ambassador.disconnect()
+        return result
+
+    # The link reached the RTI at the address given, with or without the scheme.
+    for given in (address, address.removeprefix("tcp://")):
+        assert connect_with(given, "") == ConfigurationResult(
+            False, True, AdditionalSettingsResultCode.SETTINGS_IGNORED, ""
+        )
+    # The settings of the federate side it applied are named; the RTI names those it ignores.
+    applied = connect_with(address, "FED_INT_HEART=5\nFED_TIMEOUT_HEART=20\ncolor=blue")
+    assert applied == ConfigurationResult(
+        False,
+        True,
+        AdditionalSettingsResultCode.SETTINGS_APPLIED,
+        "applied on the federate side: FED_INT_HEART, FED_TIMEOUT_HEART; "
+        "additional settings ignored by the RTI: color",
+    )
+    # A line that cannot be used does not fail Connect: it is named, with its line and the reason, and
+    # takes precedence over the lines applied.
+    unknown = connect_with(address, "FED_INT_HEART=5\nFED_NO_SUCH_SETTING=1")
+    assert unknown.additional_settings_result_code is AdditionalSettingsResultCode.SETTINGS_FAILED_TO_PARSE
+    assert unknown.address_used
+    assert unknown.message.startswith(
+        "applied on the federate side: FED_INT_HEART; "
+        "not usable on the federate side: line 2: FED_NO_SUCH_SETTING: unknown setting"
+    )
+    unreadable = connect_with(address, "FED_INT_HEART=soon")
+    assert unreadable.additional_settings_result_code is AdditionalSettingsResultCode.SETTINGS_FAILED_TO_PARSE
+    assert unreadable.message == (
+        "not usable on the federate side: line 1: FED_INT_HEART: `soon` is not a number of seconds"
+    )
+    # Without TLS, a TLS line that cannot be used is a setting like the others (it fails Connect over TLS,
+    # see test_connection_failures).
+    misspelled = connect_with(address, "TLS_TRUST_ANCHOR=/etc/rti/ca.pem")
+    assert misspelled.additional_settings_result_code is AdditionalSettingsResultCode.SETTINGS_FAILED_TO_PARSE
+    assert "line 1: TLS_TRUST_ANCHOR: unknown setting" in misspelled.message
 
 
 def test_password_over_the_network(start_rti: Callable[..., Rti]) -> None:

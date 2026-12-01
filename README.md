@@ -135,9 +135,29 @@ authenticate the RTI) and `TLS_SERVER_NAME`. A broken connection is resumed by t
 the federate noticing; when that fails, services raise `NotConnected` and the federate ambassador receives
 `connection_lost`.
 
+Connect returns a `ConfigurationResult`: the answer of the RTI, completed with what the federate side did
+with the configuration (4.2). Over the network, `address_used` is `True` when the link reached the RTI at
+the address given (an empty address means the default one), and the settings applied on the federate side
+give `SETTINGS_APPLIED` and are named in `message`. With `FED_INT_HEART=5` and `color=blue`, against
+MicroRTI:
+
+```text
+ConfigurationResult(configuration_used=False, address_used=True,
+    additional_settings_result_code=<AdditionalSettingsResultCode.SETTINGS_APPLIED: 2>,
+    message='applied on the federate side: FED_INT_HEART; additional settings ignored by the RTI: color')
+```
+
+An unknown key or a value that cannot be read does not prevent the connection: the result is
+`SETTINGS_FAILED_TO_PARSE` and `message` gives the line and the reason
+(``not usable on the federate side: line 1: FED_INT_HEART: `soon` is not a number of seconds``). One
+exception: over `tls://` and `wss://`, a `TLS_*` line the federate side cannot use (a misspelt key such
+as `TLS_TRUST_ANCHOR`, an empty value, a line without `=`) fails Connect with `ConnectionFailed` naming the
+line, since it may be the trust anchors written wrong and the certificate of the RTI would go unchecked.
+
 `EmbeddedRti()` is an RTI in the process; `EmbeddedRti(password="...")` requires credentials.
 `embedded.ambassador()` gives an ambassador for it, and `embedded.register("embedded")` makes
-`RtiAmbassador()` reach it with the RTI address `embedded:`.
+`RtiAmbassador()` reach it with the RTI address `embedded:` (`address_used` is then `True`). Its link has
+no use for the `FED_*` and `TLS_*` settings: the result names them as without effect on the federate side.
 
 ## Services
 

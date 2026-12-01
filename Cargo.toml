@@ -14,9 +14,9 @@ name = "_native"
 crate-type = ["cdylib"]
 
 [dependencies]
-microrti-client = { version = "0.1.1", features = ["fedpro", "embedded", "test-util"] }
-microrti-encoding = { version = "0.1.1", features = ["fom"] }
-microrti-fom = "0.1.1"
+microrti-client = { version = "0.3.0", features = ["fedpro", "embedded", "test-util"] }
+microrti-encoding = { version = "0.3.0", features = ["fom"] }
+microrti-fom = "0.3.0"
 pyo3 = { version = "0.30", features = ["abi3-py311", "multiple-pymethods"] }
 
 [lints.rust]

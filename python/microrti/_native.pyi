@@ -507,7 +507,9 @@ class RtiAmbassador:
         """Connect service (4.2); wire message `ConnectRequest`, or the variant with the arguments given.
 
         `federate_ambassador` receives the callbacks of this connection according to `callback_model`: a
-        `FederateAmbassador`, a callable taking one callback value, or `None` to ignore callbacks.
+        `FederateAmbassador`, a callable taking one callback value, or `None` to ignore callbacks. The
+        `ConfigurationResult` is the answer of the RTI completed with what the link did with the
+        configuration.
         """
     def connect_with_credentials(
         self, federate_ambassador: _Federate, callback_model: CallbackModel, credentials: Credentials
