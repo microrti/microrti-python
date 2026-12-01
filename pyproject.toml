@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "microrti"
-description = "Python client for HLA 4 (IEEE 1516.1-2025) RTIs over the Federate Protocol, with an embedded RTI"
+description = "Python client for HLA 4 RTIs (IEEE 1516.1-2025 interface, IEEE 1516.2-2025 data encoding) over the Federate Protocol, with an embedded RTI"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]

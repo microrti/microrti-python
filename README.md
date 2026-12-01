@@ -1,7 +1,9 @@
 # MicroRTI for Python
 
-A federate client for HLA 4 (IEEE Std 1516.1-2025) in Python. It is a thin layer over the Rust client of
-[MicroRTI](https://github.com/microrti/microrti), built with PyO3:
+A federate client for HLA 4 in Python: the federate interface of IEEE Std 1516.1-2025 and the data
+encoding of IEEE Std 1516.2-2025. It is a thin layer over the Rust client of
+[MicroRTI](https://github.com/microrti/microrti), an implementation of HLA 4 (IEEE Std 1516-2025,
+1516.1-2025 and 1516.2-2025), built with PyO3:
 
 * **every service** of the RTI ambassador (clauses 4 to 10) as a blocking method, and every callback of
   the federate ambassador, generated from the Federate Protocol definition files of the standard;
