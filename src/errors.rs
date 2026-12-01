@@ -31,6 +31,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
         Some(&py.get_type::<PyException>()),
         None,
     )?;
+    base.bind(py).setattr("exception_name", "RtiError")?;
     module.add("RtiError", base.bind(py))?;
     let mut classes = BTreeMap::new();
     for kind in ExceptionKind::ALL {
