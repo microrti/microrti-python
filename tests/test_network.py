@@ -19,9 +19,8 @@ import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-import pytest
-
 import microrti
+import pytest
 from microrti import CallbackModel, Credentials, ResignAction, RtiAmbassador, RtiConfiguration, callbacks
 from microrti.encoding import decode, encode
 
@@ -35,11 +34,16 @@ CHAT_EXAMPLE = ROOT / "examples" / "chat.py"
 @pytest.fixture(scope="session")
 def binaries() -> dict[str, Path]:
     """Paths of the `microrti` and `chat` binaries."""
-    from_environment = {"microrti": os.environ.get("MICRORTI_BIN"), "chat": os.environ.get("MICRORTI_CHAT_BIN")}
+    from_environment = {
+        "microrti": os.environ.get("MICRORTI_BIN"),
+        "chat": os.environ.get("MICRORTI_CHAT_BIN"),
+    }
     if all(from_environment.values()):
         return {name: Path(path) for name, path in from_environment.items() if path}
     if not (RUST_REPOSITORY / "Cargo.toml").is_file():
-        pytest.skip("no MicroRTI binaries: set MICRORTI_BIN and MICRORTI_CHAT_BIN, or check out the repository")
+        pytest.skip(
+            "no MicroRTI binaries: set MICRORTI_BIN and MICRORTI_CHAT_BIN, or check out the repository"
+        )
     cargo = shutil.which("cargo")
     if cargo is None:
         pytest.skip("cargo is not installed: cannot build the MicroRTI binaries")
@@ -70,7 +74,9 @@ class Process:
         self.seen: list[str] = []
         self.errors: list[str] = []
         threading.Thread(target=self._read, args=(self.process.stdout, self.lines.put), daemon=True).start()
-        threading.Thread(target=self._read, args=(self.process.stderr, self.errors.append), daemon=True).start()
+        threading.Thread(
+            target=self._read, args=(self.process.stderr, self.errors.append), daemon=True
+        ).start()
 
     @staticmethod
     def _read(stream: object, sink: Callable[[str], object]) -> None:
@@ -132,7 +138,9 @@ class Rti:
 def start_rti(binaries: dict[str, Path]) -> Iterator[Callable[..., Rti]]:
     started: list[Process] = []
 
-    def start(*transports: str, options: tuple[str, ...] = (), environment: dict[str, str] | None = None) -> Rti:
+    def start(
+        *transports: str, options: tuple[str, ...] = (), environment: dict[str, str] | None = None
+    ) -> Rti:
         command = [str(binaries["microrti"]), "--log-level", "warn", *options]
         for transport in transports:
             command += ["--listen", f"{transport}://127.0.0.1:0"]
@@ -169,7 +177,9 @@ def test_two_python_federates_through_the_server(
     address = start_rti(transport, options=options).addresses[transport]
     owner, watcher = connect(address, model), connect(address, model)
     owner.rti.create_federation_execution("Network", FOM)
-    owner.handle = owner.rti.join_federation_execution_with_name("owner", "test", "Network").federate_handle
+    owner.joined_as = owner.rti.join_federation_execution_with_name(
+        "owner", "test", "Network"
+    ).federate_handle
     watcher.rti.join_federation_execution_with_name("watcher", "test", "Network")
     vehicle = owner.rti.get_object_class_handle("Vehicle")
     name = owner.rti.get_attribute_handle(vehicle, "Name")
@@ -218,11 +228,15 @@ def test_connection_failures(start_rti: Callable[..., Rti], tmp_path: Path) -> N
     closed_port = rti.addresses["tcp"].rsplit(":", 1)[0] + ":1"
     with pytest.raises(microrti.ConnectionFailed):
         ambassador.connect_with_configuration(
-            None, CallbackModel.EVOKED, RtiConfiguration(closed_port, additional_settings="FED_TIMEOUT_CONNECT=2")
+            None,
+            CallbackModel.EVOKED,
+            RtiConfiguration(closed_port, additional_settings="FED_TIMEOUT_CONNECT=2"),
         )
     with pytest.raises(microrti.ConnectionFailed, match="FED_NO_SUCH_SETTING"):
         ambassador.connect_with_configuration(
-            None, CallbackModel.EVOKED, RtiConfiguration(rti.addresses["tcp"], additional_settings="FED_NO_SUCH_SETTING=1")
+            None,
+            CallbackModel.EVOKED,
+            RtiConfiguration(rti.addresses["tcp"], additional_settings="FED_NO_SUCH_SETTING=1"),
         )
     # The certificate of the RTI does not chain to the trust anchors given: no connection.
     anchors = tmp_path / "anchors.pem"
@@ -241,14 +255,17 @@ def test_connection_failures(start_rti: Callable[..., Rti], tmp_path: Path) -> N
 
 def test_password_over_the_network(start_rti: Callable[..., Rti]) -> None:
     rti = start_rti(
-        "tcp", options=("--authorization", "true", "--password-env", "TEST_RTI_PASSWORD"),
+        "tcp",
+        options=("--authorization", "true", "--password-env", "TEST_RTI_PASSWORD"),
         environment={"TEST_RTI_PASSWORD": "sésame"},
     )
     ambassador = RtiAmbassador()
     with pytest.raises(microrti.Unauthorized):
         ambassador.connect_with_configuration(None, CallbackModel.EVOKED, rti.addresses["tcp"])
     with pytest.raises(microrti.RtiError):
-        ambassador.connect(None, CallbackModel.EVOKED, rti.addresses["tcp"], Credentials.plain_text_password("no"))
+        ambassador.connect(
+            None, CallbackModel.EVOKED, rti.addresses["tcp"], Credentials.plain_text_password("no")
+        )
     ambassador.connect_with_configuration_and_credentials(
         None, CallbackModel.EVOKED, rti.addresses["tcp"], Credentials.plain_text_password("sésame")
     )
@@ -282,8 +299,19 @@ def test_python_and_rust_chat_federates_share_a_room(
         processes.append(alice)
         alice.expect_line("its own arrival", lambda line: line.startswith("* alice joined Lobby at "))
         bob = Process(
-            [sys.executable, str(CHAT_EXAMPLE), "--name", "bob", "--federation", "Lobby", "--rti", address]
-            + ["--callback-model", model]
+            [
+                *(
+                    sys.executable,
+                    str(CHAT_EXAMPLE),
+                    "--name",
+                    "bob",
+                    "--federation",
+                    "Lobby",
+                    "--rti",
+                    address,
+                ),
+                *("--callback-model", model),
+            ]
         )
         processes.append(bob)
         bob.expect_line("its own arrival", lambda line: line.startswith("* bob joined Lobby at "))
@@ -308,7 +336,9 @@ def test_python_and_rust_chat_federates_share_a_room(
         )
         processes.append(carol)
         carol.expect_line("its own arrival", lambda line: line.startswith("* carol joined Lobby at "))
-        arrived = {carol.expect_line("a participant", lambda line: line.endswith(" joined")) for _ in range(2)}
+        arrived = {
+            carol.expect_line("a participant", lambda line: line.endswith(" joined")) for _ in range(2)
+        }
         assert arrived == {"* alice joined", "* bob joined"}
         alice.expect_line("alice discovers carol", lambda line: line == "* carol joined")
         carol.close_input()
@@ -337,7 +367,9 @@ def test_the_python_chat_creates_the_room_for_the_rust_chat(
     address = start_rti("ws").addresses["ws"]
     processes: list[Process] = []
     try:
-        bob = Process([sys.executable, str(CHAT_EXAMPLE), "--name", "bob", "--federation", "Den", "--rti", address])
+        bob = Process(
+            [sys.executable, str(CHAT_EXAMPLE), "--name", "bob", "--federation", "Den", "--rti", address]
+        )
         processes.append(bob)
         bob.expect_line("its own arrival", lambda line: line.startswith("* bob joined Den at "))
         alice = Process([str(binaries["chat"]), "--name", "alice", "--federation", "Den", "--rti", address])

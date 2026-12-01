@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import pytest
+from collections.abc import Callable
 
 import microrti
+import pytest
 from microrti import (
     AdditionalSettingsResultCode,
     CallbackModel,
@@ -39,7 +40,7 @@ def test_every_connect_variant(embedded: EmbeddedRti) -> None:
     configuration = RtiConfiguration("anywhere", additional_settings="x=1")
     credentials = Credentials.no_credentials()
     rti = embedded.ambassador()
-    for connect in (
+    connects: list[Callable[[], object]] = [
         lambda: rti.connect(None, CallbackModel.EVOKED),
         lambda: rti.connect(None, CallbackModel.IMMEDIATE, configuration, credentials),
         lambda: rti.connect(None, CallbackModel.EVOKED, credentials=credentials),
@@ -49,7 +50,8 @@ def test_every_connect_variant(embedded: EmbeddedRti) -> None:
         lambda: rti.connect_with_configuration_and_credentials(
             None, CallbackModel.EVOKED, configuration, credentials
         ),
-    ):
+    ]
+    for connect in connects:
         connect()
         assert rti.is_connected()
         rti.disconnect()
@@ -111,7 +113,9 @@ def test_every_join_variant(federation: Federation) -> None:
     first = federation.join("first", time_name="HLAinteger64Time")
     assert first.rti.time_kind() is TimeKind.INTEGER64
     second = federation.connect()
-    joined = second.rti.join_federation_execution_with_name_and_modules("second", "test", federation.name, [FOM])
+    joined = second.rti.join_federation_execution_with_name_and_modules(
+        "second", "test", federation.name, [FOM]
+    )
     assert second.rti.get_federate_name(joined.federate_handle) == "second"
     assert second.rti.get_federate_handle("first") == first.handle
     third = federation.connect()

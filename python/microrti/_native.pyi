@@ -3,7 +3,7 @@
 
 import os
 from collections.abc import Callable, Iterable, Mapping
-from typing import Any, ClassVar, TypeAlias, final
+from typing import Any, ClassVar, Self, TypeAlias, final
 
 from ._enums import CallbackModel, OrderType, ResignAction, ServiceGroup
 from ._federate import FederateAmbassador
@@ -19,6 +19,133 @@ from .callbacks import Callback
 
 __version__: str
 
+__all__ = [
+    "AlreadyConnected",
+    "AsynchronousDeliveryAlreadyDisabled",
+    "AsynchronousDeliveryAlreadyEnabled",
+    "AttributeAcquisitionWasNotRequested",
+    "AttributeAlreadyBeingAcquired",
+    "AttributeAlreadyBeingChanged",
+    "AttributeAlreadyBeingDivested",
+    "AttributeAlreadyOwned",
+    "AttributeDivestitureWasNotRequested",
+    "AttributeHandle",
+    "AttributeNotDefined",
+    "AttributeNotOwned",
+    "AttributeNotPublished",
+    "CallNotAllowedFromWithinCallback",
+    "ConnectionFailed",
+    "CouldNotCreateLogicalTimeFactory",
+    "CouldNotDecode",
+    "CouldNotEncode",
+    "CouldNotOpenFOM",
+    "CouldNotOpenMIM",
+    "Credentials",
+    "DeletePrivilegeNotHeld",
+    "DesignatorIsHLAstandardMIM",
+    "DimensionHandle",
+    "EmbeddedRti",
+    "ErrorReadingFOM",
+    "ErrorReadingMIM",
+    "FederateAlreadyExecutionMember",
+    "FederateHandle",
+    "FederateHandleNotKnown",
+    "FederateHasNotBegunSave",
+    "FederateInternalError",
+    "FederateIsExecutionMember",
+    "FederateNameAlreadyInUse",
+    "FederateNotExecutionMember",
+    "FederateOwnsAttributes",
+    "FederateServiceInvocationsAreBeingReportedViaMOM",
+    "FederateUnableToUseTime",
+    "FederatesCurrentlyJoined",
+    "FederationExecutionAlreadyExists",
+    "FederationExecutionDoesNotExist",
+    "FomCodec",
+    "FomModule",
+    "HLAfloat64Interval",
+    "HLAfloat64Time",
+    "HLAinteger64Interval",
+    "HLAinteger64Time",
+    "IllegalName",
+    "IllegalTimeArithmetic",
+    "InTimeAdvancingState",
+    "InconsistentFOM",
+    "InteractionClassAlreadyBeingChanged",
+    "InteractionClassHandle",
+    "InteractionClassNotDefined",
+    "InteractionClassNotPublished",
+    "InteractionParameterNotDefined",
+    "InvalidAttributeHandle",
+    "InvalidCredentials",
+    "InvalidDimensionHandle",
+    "InvalidFOM",
+    "InvalidFederateHandle",
+    "InvalidInteractionClassHandle",
+    "InvalidLogicalTime",
+    "InvalidLogicalTimeInterval",
+    "InvalidLookahead",
+    "InvalidMIM",
+    "InvalidMessageRetractionHandle",
+    "InvalidObjectClassHandle",
+    "InvalidObjectInstanceHandle",
+    "InvalidOrderName",
+    "InvalidOrderType",
+    "InvalidParameterHandle",
+    "InvalidRangeBound",
+    "InvalidRegion",
+    "InvalidRegionContext",
+    "InvalidResignAction",
+    "InvalidServiceGroup",
+    "InvalidTransportationName",
+    "InvalidTransportationTypeHandle",
+    "InvalidUpdateRateDesignator",
+    "LogicalTimeAlreadyPassed",
+    "MessageCanNoLongerBeRetracted",
+    "MessageRetractionHandle",
+    "NameNotFound",
+    "NameSetWasEmpty",
+    "NoAcquisitionPending",
+    "NotConnected",
+    "ObjectClassHandle",
+    "ObjectClassNotDefined",
+    "ObjectClassNotPublished",
+    "ObjectInstanceHandle",
+    "ObjectInstanceNameInUse",
+    "ObjectInstanceNameNotReserved",
+    "ObjectInstanceNotKnown",
+    "OwnershipAcquisitionPending",
+    "ParameterHandle",
+    "RTIinternalError",
+    "RegionDoesNotContainSpecifiedDimension",
+    "RegionHandle",
+    "RegionInUseForUpdateOrSubscription",
+    "RegionNotCreatedByThisFederate",
+    "ReportServiceInvocationsAreSubscribed",
+    "RequestForTimeConstrainedPending",
+    "RequestForTimeRegulationPending",
+    "RestoreInProgress",
+    "RestoreNotInProgress",
+    "RestoreNotRequested",
+    "RtiAmbassador",
+    "RtiConfiguration",
+    "RtiError",
+    "SaveInProgress",
+    "SaveNotInProgress",
+    "SaveNotInitiated",
+    "SynchronizationPointLabelNotAnnounced",
+    "TimeConstrainedAlreadyEnabled",
+    "TimeConstrainedIsNotEnabled",
+    "TimeRegulationAlreadyEnabled",
+    "TimeRegulationIsNotEnabled",
+    "TransportationTypeHandle",
+    "Unauthorized",
+    "UnsupportedCallbackModel",
+    "__version__",
+    "decode_hla_unicode_string",
+    "encode_hla_unicode_string",
+]
+
 BytesLike: TypeAlias = bytes | bytearray | memoryview
 
 class _Handle:
@@ -29,10 +156,10 @@ class _Handle:
     def __bytes__(self) -> bytes: ...
     def __hash__(self) -> int: ...
     def __eq__(self, other: object) -> bool: ...
-    def __lt__(self, other: Any) -> bool: ...
-    def __le__(self, other: Any) -> bool: ...
-    def __gt__(self, other: Any) -> bool: ...
-    def __ge__(self, other: Any) -> bool: ...
+    def __lt__(self, other: Self) -> bool: ...
+    def __le__(self, other: Self) -> bool: ...
+    def __gt__(self, other: Self) -> bool: ...
+    def __ge__(self, other: Self) -> bool: ...
 
 @final
 class FederateHandle(_Handle):

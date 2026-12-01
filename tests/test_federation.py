@@ -3,9 +3,8 @@ restore, data distribution management and support services, with the exceptions 
 
 from __future__ import annotations
 
-import pytest
-
 import microrti
+import pytest
 from microrti import (
     CallbackModel,
     HLAfloat64Interval,
@@ -170,7 +169,9 @@ def test_interactions(federation: Federation, model: CallbackModel) -> None:
     receiver.rti.subscribe_interaction_class(fleet.hail)
     sender.rti.send_interaction(fleet.hail, {fleet.text: text("heard")})
     position = receiver.mark()
-    last = receiver.wait_for(callbacks.ReceiveInteraction, lambda c: c.parameter_values == {fleet.text: text("heard")})
+    last = receiver.wait_for(
+        callbacks.ReceiveInteraction, lambda c: c.parameter_values == {fleet.text: text("heard")}
+    )
     assert last is receiver.recorder.of(callbacks.ReceiveInteraction)[1]
     assert position <= receiver.mark()
 
@@ -257,7 +258,9 @@ def test_time_management(federation: Federation, model: CallbackModel) -> None:
         fleet.tick, {fleet.count: encode("HLAinteger32BE", 5)}, b"t5", HLAfloat64Time(5.0)
     )
     assert isinstance(retraction, microrti.MessageRetractionHandle)
-    regulating.rti.send_interaction_with_time(fleet.tick, {fleet.count: encode("HLAinteger32BE", 3)}, b"t3", 3.0)
+    regulating.rti.send_interaction_with_time(
+        fleet.tick, {fleet.count: encode("HLAinteger32BE", 3)}, b"t3", 3.0
+    )
     assert constrained.rti.query_lits() == HLAfloat64Time(1.0)
 
     # The constrained federate cannot pass the regulating one: no grant yet, and no interaction.
@@ -344,13 +347,15 @@ def test_synchronization_point(federation: Federation, model: CallbackModel) -> 
 
     # A point for a set of federates is announced to that set only.
     first.rti.register_federation_synchronization_point_with_set("OnlyFirst", b"", {first.handle})
-    first.wait_for(callbacks.AnnounceSynchronizationPoint, lambda c: c.synchronization_point_label == "OnlyFirst")
+    first.wait_for(
+        callbacks.AnnounceSynchronizationPoint, lambda c: c.synchronization_point_label == "OnlyFirst"
+    )
     first.rti.synchronization_point_achieved("OnlyFirst", True)
     first.wait_for(callbacks.FederationSynchronized, lambda c: c.synchronization_point_label == "OnlyFirst")
     second.settle()
-    assert [c.synchronization_point_label for c in second.recorder.of(callbacks.AnnounceSynchronizationPoint)] == [
-        "ReadyToRun"
-    ]
+    assert [
+        c.synchronization_point_label for c in second.recorder.of(callbacks.AnnounceSynchronizationPoint)
+    ] == ["ReadyToRun"]
 
 
 @pytest.mark.parametrize("model", MODELS)
@@ -460,7 +465,9 @@ def test_regions_filter_interactions(federation: Federation, model: CallbackMode
     receiver.rti.set_range_bounds(near, fleet.sector, (55, 56))
     receiver.rti.commit_region_modifications([near])
     sender.rti.send_interaction_with_regions(fleet.hail, {fleet.text: text("far again")}, {far}, b"")
-    receiver.wait_for(callbacks.ReceiveInteraction, lambda c: c.parameter_values == {fleet.text: text("far again")})
+    receiver.wait_for(
+        callbacks.ReceiveInteraction, lambda c: c.parameter_values == {fleet.text: text("far again")}
+    )
 
     with pytest.raises(microrti.InvalidRangeBound):
         receiver.rti.set_range_bounds(near, fleet.sector, (0, 1000))
@@ -490,7 +497,9 @@ def test_regions_on_object_attributes(federation: Federation) -> None:
     car = owner.rti.register_object_instance_with_regions(fleet.vehicle, [({fleet.name}, {here})])
     assert watcher.wait_for(callbacks.DiscoverObjectInstance).object_instance == car
     owner.rti.update_attribute_values(car, {fleet.name: text("in range")})
-    assert watcher.wait_for(callbacks.ReflectAttributeValues).attribute_values == {fleet.name: text("in range")}
+    assert watcher.wait_for(callbacks.ReflectAttributeValues).attribute_values == {
+        fleet.name: text("in range")
+    }
     assert owner.rti.get_available_dimensions_for_object_class(fleet.vehicle) == {fleet.sector}
     assert owner.rti.get_available_dimensions_for_interaction_class(fleet.tick) == set()
 
@@ -511,7 +520,7 @@ def test_support_services(federation: Federation) -> None:
     assert rti.get_dimension_name(fleet.sector) == "Sector"
     assert rti.get_dimension_upper_bound(fleet.sector) == 100
     assert rti.get_federate_handle("solo") == federate.handle
-    assert federate.handle is not None and rti.get_federate_name(federate.handle) == "solo"
+    assert rti.get_federate_name(federate.handle) == "solo"
     reliable = rti.get_transportation_type_handle("HLAreliable")
     assert rti.get_transportation_type_name(reliable) == "HLAreliable"
     assert rti.get_order_type("TimeStamp") is OrderType.TIMESTAMP
@@ -530,8 +539,12 @@ def test_support_services(federation: Federation) -> None:
     assert unknown.value.exception_name == "InvalidFederateHandle"
 
     # The advisory switches read back what was set.
-    for name in ("object_class_relevance_advisory", "attribute_relevance_advisory", "attribute_scope_advisory",
-                 "interaction_relevance_advisory"):
+    for name in (
+        "object_class_relevance_advisory",
+        "attribute_relevance_advisory",
+        "attribute_scope_advisory",
+        "interaction_relevance_advisory",
+    ):
         setter, getter = getattr(rti, f"set_{name}_switch"), getattr(rti, f"get_{name}_switch")
         setter(True)
         assert getter() is True

@@ -115,7 +115,7 @@ ENUMS = [
     "RestoreFailureReason",
 ]  # fmt: skip
 SCALARS = {"string": "String", "bytes": "Bytes", "bool": "bool", "uint32": "u32", "double": "f64"}
-BY_VALUE = ENUMS + ["LogicalTime", "LogicalTimeInterval", "RangeBounds", "bool", "uint32", "double"]
+BY_VALUE = [*ENUMS, "LogicalTime", "LogicalTimeInterval", "RangeBounds", "bool", "uint32", "double"]
 
 # Services implemented by hand in src/ambassador.rs.
 SPECIAL = {
@@ -144,33 +144,7 @@ CLAUSE_TITLES = {
 
 # The exceptions of the standard, as the Rust client names them. The native module creates the classes
 # from the list of the Rust client; a test checks that this copy, used for the stubs, is the same.
-EXCEPTIONS = """
-AlreadyConnected AsynchronousDeliveryAlreadyDisabled AsynchronousDeliveryAlreadyEnabled
-AttributeAcquisitionWasNotRequested AttributeAlreadyBeingAcquired AttributeAlreadyBeingChanged
-AttributeAlreadyBeingDivested AttributeAlreadyOwned AttributeDivestitureWasNotRequested AttributeNotDefined
-AttributeNotOwned AttributeNotPublished CallNotAllowedFromWithinCallback ConnectionFailed
-CouldNotCreateLogicalTimeFactory CouldNotDecode CouldNotEncode CouldNotOpenFOM CouldNotOpenMIM
-DeletePrivilegeNotHeld DesignatorIsHLAstandardMIM ErrorReadingFOM ErrorReadingMIM
-FederateAlreadyExecutionMember FederateHandleNotKnown FederateHasNotBegunSave FederateInternalError
-FederateIsExecutionMember FederateNameAlreadyInUse FederateNotExecutionMember FederateOwnsAttributes
-FederateServiceInvocationsAreBeingReportedViaMOM FederateUnableToUseTime FederatesCurrentlyJoined
-FederationExecutionAlreadyExists FederationExecutionDoesNotExist IllegalName IllegalTimeArithmetic
-InTimeAdvancingState InconsistentFOM InteractionClassAlreadyBeingChanged InteractionClassNotDefined
-InteractionClassNotPublished InteractionParameterNotDefined InvalidAttributeHandle InvalidCredentials
-InvalidDimensionHandle InvalidFOM InvalidFederateHandle InvalidInteractionClassHandle InvalidLogicalTime
-InvalidLogicalTimeInterval InvalidLookahead InvalidMIM InvalidMessageRetractionHandle
-InvalidObjectClassHandle InvalidObjectInstanceHandle InvalidOrderName InvalidOrderType
-InvalidParameterHandle InvalidRangeBound InvalidRegion InvalidRegionContext InvalidResignAction
-InvalidServiceGroup InvalidTransportationName InvalidTransportationTypeHandle InvalidUpdateRateDesignator
-LogicalTimeAlreadyPassed MessageCanNoLongerBeRetracted NameNotFound NameSetWasEmpty NoAcquisitionPending
-NotConnected ObjectClassNotDefined ObjectClassNotPublished ObjectInstanceNameInUse
-ObjectInstanceNameNotReserved ObjectInstanceNotKnown OwnershipAcquisitionPending RTIinternalError
-RegionDoesNotContainSpecifiedDimension RegionInUseForUpdateOrSubscription RegionNotCreatedByThisFederate
-ReportServiceInvocationsAreSubscribed RequestForTimeConstrainedPending RequestForTimeRegulationPending
-RestoreInProgress RestoreNotInProgress RestoreNotRequested SaveInProgress SaveNotInProgress SaveNotInitiated
-SynchronizationPointLabelNotAnnounced TimeConstrainedAlreadyEnabled TimeConstrainedIsNotEnabled
-TimeRegulationAlreadyEnabled TimeRegulationIsNotEnabled Unauthorized UnsupportedCallbackModel
-""".split()
+EXCEPTIONS = ["AlreadyConnected", "AsynchronousDeliveryAlreadyDisabled", "AsynchronousDeliveryAlreadyEnabled", "AttributeAcquisitionWasNotRequested", "AttributeAlreadyBeingAcquired", "AttributeAlreadyBeingChanged", "AttributeAlreadyBeingDivested", "AttributeAlreadyOwned", "AttributeDivestitureWasNotRequested", "AttributeNotDefined", "AttributeNotOwned", "AttributeNotPublished", "CallNotAllowedFromWithinCallback", "ConnectionFailed", "CouldNotCreateLogicalTimeFactory", "CouldNotDecode", "CouldNotEncode", "CouldNotOpenFOM", "CouldNotOpenMIM", "DeletePrivilegeNotHeld", "DesignatorIsHLAstandardMIM", "ErrorReadingFOM", "ErrorReadingMIM", "FederateAlreadyExecutionMember", "FederateHandleNotKnown", "FederateHasNotBegunSave", "FederateInternalError", "FederateIsExecutionMember", "FederateNameAlreadyInUse", "FederateNotExecutionMember", "FederateOwnsAttributes", "FederateServiceInvocationsAreBeingReportedViaMOM", "FederateUnableToUseTime", "FederatesCurrentlyJoined", "FederationExecutionAlreadyExists", "FederationExecutionDoesNotExist", "IllegalName", "IllegalTimeArithmetic", "InTimeAdvancingState", "InconsistentFOM", "InteractionClassAlreadyBeingChanged", "InteractionClassNotDefined", "InteractionClassNotPublished", "InteractionParameterNotDefined", "InvalidAttributeHandle", "InvalidCredentials", "InvalidDimensionHandle", "InvalidFOM", "InvalidFederateHandle", "InvalidInteractionClassHandle", "InvalidLogicalTime", "InvalidLogicalTimeInterval", "InvalidLookahead", "InvalidMIM", "InvalidMessageRetractionHandle", "InvalidObjectClassHandle", "InvalidObjectInstanceHandle", "InvalidOrderName", "InvalidOrderType", "InvalidParameterHandle", "InvalidRangeBound", "InvalidRegion", "InvalidRegionContext", "InvalidResignAction", "InvalidServiceGroup", "InvalidTransportationName", "InvalidTransportationTypeHandle", "InvalidUpdateRateDesignator", "LogicalTimeAlreadyPassed", "MessageCanNoLongerBeRetracted", "NameNotFound", "NameSetWasEmpty", "NoAcquisitionPending", "NotConnected", "ObjectClassNotDefined", "ObjectClassNotPublished", "ObjectInstanceNameInUse", "ObjectInstanceNameNotReserved", "ObjectInstanceNotKnown", "OwnershipAcquisitionPending", "RTIinternalError", "RegionDoesNotContainSpecifiedDimension", "RegionInUseForUpdateOrSubscription", "RegionNotCreatedByThisFederate", "ReportServiceInvocationsAreSubscribed", "RequestForTimeConstrainedPending", "RequestForTimeRegulationPending", "RestoreInProgress", "RestoreNotInProgress", "RestoreNotRequested", "SaveInProgress", "SaveNotInProgress", "SaveNotInitiated", "SynchronizationPointLabelNotAnnounced", "TimeConstrainedAlreadyEnabled", "TimeConstrainedIsNotEnabled", "TimeRegulationAlreadyEnabled", "TimeRegulationIsNotEnabled", "Unauthorized", "UnsupportedCallbackModel"]
 
 FIELD_DOCS = {
     "fault_description": "Text describing the fault.",
@@ -342,7 +316,7 @@ def wrap(prefix, items, suffix, indent, limit=108):
     one = "%s%s%s%s" % (indent, prefix, ", ".join(items), suffix)
     if len(one) <= limit or not items:
         return [one]
-    return [indent + prefix.rstrip()] + ["%s    %s," % (indent, item) for item in items] + [indent + suffix.lstrip()]
+    return [indent + prefix.rstrip(), *("%s    %s," % (indent, item) for item in items), indent + suffix.lstrip()]
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -543,35 +517,63 @@ def py_def(name, params, returns, indent):
     return ["%sdef %s(" % (indent, name)] + ["%s    %s," % (indent, p) for p in params] + ["%s) -> %s:" % (indent, returns)]
 
 
-VALUE_IMPORTS = """\
-from ._enums import (
-    OrderType,
-    RestoreFailureReason,
-    SaveFailureReason,
-    SynchronizationPointFailureReason,
-)
-from ._native import (
-    AttributeHandle,
-    DimensionHandle,
-    FederateHandle,
-    InteractionClassHandle,
-    MessageRetractionHandle,
-    ObjectClassHandle,
-    ObjectInstanceHandle,
-    ParameterHandle,
-    TransportationTypeHandle,
-)
-from ._types import (
-    FederateHandleSaveStatusPair,
-    FederateRestoreStatus,
-    FederationExecutionInformation,
-    FederationExecutionMemberInformation,
-    LogicalTime,
-    RangeBounds,
-)"""
+VALUE_IMPORTS = {
+    "._enums": ["OrderType", "RestoreFailureReason", "SaveFailureReason", "SynchronizationPointFailureReason"],
+    "._native": [
+        "AttributeHandle", "DimensionHandle", "FederateHandle", "InteractionClassHandle",
+        "MessageRetractionHandle", "ObjectClassHandle", "ObjectInstanceHandle", "ParameterHandle",
+        "TransportationTypeHandle",
+    ],
+    "._types": [
+        "FederateHandleSaveStatusPair", "FederateRestoreStatus", "FederationExecutionInformation",
+        "FederationExecutionMemberInformation", "LogicalTime", "RangeBounds",
+    ],
+}  # fmt: skip
+
+
+def value_imports(body, extra=()):
+    """The `if TYPE_CHECKING:` block importing the names the annotations in `body` use."""
+    text = "\n".join(body)
+    out = ["if TYPE_CHECKING:"]
+    for module, names in VALUE_IMPORTS.items():
+        used = [name for name in names if re.search(r"\b%s\b" % name, text)]
+        if used:
+            out.append("    from %s import (" % module)
+            out += ["        %s," % name for name in used]
+            out.append("    )")
+    out += ["    " + line for line in extra]
+    return out
 
 
 def gen_federate_py(callbacks):
+    body = []
+    body.append("class FederateAmbassador:")
+    body.append('    """Receives the RTI-initiated services of clauses 4 to 8: subclass it and override what you need.')
+    body.append("")
+    body.append("    Every method does nothing by default. The methods of one federate ambassador are never invoked")
+    body.append("    concurrently. With `CallbackModel.EVOKED` they run on the thread that calls `evoke_callback` or")
+    body.append("    `evoke_multiple_callbacks`; with `CallbackModel.IMMEDIATE` they run on a thread owned by the RTI")
+    body.append("    ambassador. From inside a method every service of the RTI ambassador may be invoked except")
+    body.append("    Connect, Disconnect, Join Federation Execution, Resign Federation Execution, Evoke Callback and")
+    body.append("    Evoke Multiple Callbacks (12.8).")
+    body.append("")
+    body.append("    An exception raised by a method is logged (logger `microrti`) and reported to the RTI as a failed")
+    body.append("    callback with the exception `FederateInternalError`; it does not reach the caller of")
+    body.append("    `evoke_callback`.")
+    body.append('    """')
+    body.append("")
+    body.append("    def handle_callback(self, callback: Callback) -> None:")
+    body.append('        """Entry point used by the RTI ambassador for every callback.')
+    body.append("")
+    body.append("        The default invokes the method of the callback; override it to handle the callback values of")
+    body.append("        `microrti.callbacks` directly.")
+    body.append('        """')
+    body.append("        callback.dispatch(self)")
+    for c in callbacks:
+        body.append("")
+        params = ["self"] + ["%s: %s" % (f[2], c.annotation(f)) for f in c.fields]
+        body += py_def(c.method, params, "None", "    ")
+        body.append('        """%s"""' % c.doc())
     out = [PY_HEADER.rstrip("\n")]
     out.append('"""The federate ambassador: the federate\'s side of the interface, one method per callback."""')
     out.append("")
@@ -579,44 +581,51 @@ def gen_federate_py(callbacks):
     out.append("")
     out.append("from typing import TYPE_CHECKING")
     out.append("")
-    out.append("if TYPE_CHECKING:")
-    out += ["    " + line if line else line for line in VALUE_IMPORTS.split("\n")]
-    out.append("    from .callbacks import Callback")
+    out += value_imports(body, ["from .callbacks import Callback"])
     out.append("")
     out.append('__all__ = ["FederateAmbassador"]')
     out.append("")
     out.append("")
-    out.append("class FederateAmbassador:")
-    out.append('    """Receives the RTI-initiated services of clauses 4 to 8: subclass it and override what you need.')
-    out.append("")
-    out.append("    Every method does nothing by default. The methods of one federate ambassador are never invoked")
-    out.append("    concurrently. With `CallbackModel.EVOKED` they run on the thread that calls `evoke_callback` or")
-    out.append("    `evoke_multiple_callbacks`; with `CallbackModel.IMMEDIATE` they run on a thread owned by the RTI")
-    out.append("    ambassador. From inside a method every service of the RTI ambassador may be invoked except")
-    out.append("    Connect, Disconnect, Join Federation Execution, Resign Federation Execution, Evoke Callback and")
-    out.append("    Evoke Multiple Callbacks (12.8).")
-    out.append("")
-    out.append("    An exception raised by a method is logged (logger `microrti`) and reported to the RTI as a failed")
-    out.append("    callback with the exception `FederateInternalError`; it does not reach the caller of")
-    out.append("    `evoke_callback`.")
-    out.append('    """')
-    out.append("")
-    out.append("    def handle_callback(self, callback: Callback) -> None:")
-    out.append('        """Entry point used by the RTI ambassador for every callback.')
-    out.append("")
-    out.append("        The default invokes the method of the callback; override it to handle the callback values of")
-    out.append("        `microrti.callbacks` directly.")
-    out.append('        """')
-    out.append("        callback.dispatch(self)")
-    for c in callbacks:
-        out.append("")
-        params = ["self"] + ["%s: %s" % (f[2], c.annotation(f)) for f in c.fields]
-        out += py_def(c.method, params, "None", "    ")
-        out.append('        """%s"""' % c.doc())
-    return "\n".join(out) + "\n"
+    return "\n".join(out + body) + "\n"
 
 
 def gen_callbacks_py(callbacks):
+    body = []
+    body.append("@dataclass(frozen=True, slots=True)")
+    body.append("class Callback:")
+    body.append('    """Base class of the callback values."""')
+    body.append("")
+    body.append("    name: ClassVar[str]")
+    body.append('    """Name of the Federate Protocol message of the callback, for example `DiscoverObjectInstance`."""')
+    body.append("    method: ClassVar[str]")
+    body.append('    """Name of the `FederateAmbassador` method of the callback."""')
+    body.append("    clause: ClassVar[str]")
+    body.append('    """Clause of IEEE 1516.1-2025 that defines the callback."""')
+    body.append("")
+    body.append("    def arguments(self) -> tuple[Any, ...]:")
+    body.append('        """The arguments of the callback, in the order of the `FederateAmbassador` method."""')
+    body.append("        return tuple(getattr(self, field.name) for field in fields(self))")
+    body.append("")
+    body.append("    def dispatch(self, federate_ambassador: Any) -> None:")
+    body.append('        """Invokes the method of this callback on a federate ambassador."""')
+    body.append("        getattr(federate_ambassador, self.method)(*self.arguments())")
+    for c in callbacks:
+        body += ["", "", "@dataclass(frozen=True, slots=True)", "class %s(Callback):" % c.variant]
+        body.append('    """%s"""' % c.doc())
+        body.append("")
+        body.append('    name: ClassVar[str] = "%s"' % c.message)
+        body.append('    method: ClassVar[str] = "%s"' % c.method)
+        body.append('    clause: ClassVar[str] = "%s"' % c.clause)
+        if c.fields:
+            body.append("")
+        for f in c.fields:
+            doc = FIELD_DOCS[f[2]] + (" `None` when the RTI provides no value (12.10)." if f[3] else "")
+            body.append("    %s: %s" % (f[2], c.annotation(f)))
+            body.append('    """%s"""' % doc)
+    body += ["", "", "CALLBACKS: tuple[type[Callback], ...] = ("]
+    body += ["    %s," % c.variant for c in callbacks]
+    body.append(")")
+    body.append('"""Every callback class, in the order of the `CallbackRequest` alternatives."""')
     out = [PY_HEADER.rstrip("\n")]
     out.append('"""The callbacks as values: one frozen dataclass per RTI-initiated service.')
     out.append("")
@@ -630,59 +639,29 @@ def gen_callbacks_py(callbacks):
     out.append("")
     out.append("from __future__ import annotations")
     out.append("")
-    out.append("from dataclasses import dataclass")
+    out.append("from dataclasses import dataclass, fields")
     out.append("from typing import TYPE_CHECKING, Any, ClassVar")
     out.append("")
-    out.append("if TYPE_CHECKING:")
-    out += ["    " + line if line else line for line in VALUE_IMPORTS.split("\n")]
+    out += value_imports(body)
     out.append("")
     out.append("__all__ = [")
     out.append('    "CALLBACKS",')
-    out.append('    "Callback",')
-    out += ['    "%s",' % c.variant for c in sorted(callbacks, key=lambda c: c.variant)]
+    out += ['    "%s",' % name for name in sorted(["Callback"] + [c.variant for c in callbacks])]
     out.append("]")
     out.append("")
     out.append("")
-    out.append("@dataclass(frozen=True, slots=True)")
-    out.append("class Callback:")
-    out.append('    """Base class of the callback values."""')
-    out.append("")
-    out.append("    name: ClassVar[str]")
-    out.append('    """Name of the Federate Protocol message of the callback, for example `DiscoverObjectInstance`."""')
-    out.append("    method: ClassVar[str]")
-    out.append('    """Name of the `FederateAmbassador` method of the callback."""')
-    out.append("    clause: ClassVar[str]")
-    out.append('    """Clause of IEEE 1516.1-2025 that defines the callback."""')
-    out.append("")
-    out.append("    def arguments(self) -> tuple[Any, ...]:")
-    out.append('        """The arguments of the callback, in the order of the `FederateAmbassador` method."""')
-    out.append("        return tuple(getattr(self, name) for name in self.__slots__)")
-    out.append("")
-    out.append("    def dispatch(self, federate_ambassador: Any) -> None:")
-    out.append('        """Invokes the method of this callback on a federate ambassador."""')
-    out.append("        getattr(federate_ambassador, self.method)(*self.arguments())")
-    for c in callbacks:
-        out += ["", "", "@dataclass(frozen=True, slots=True)", "class %s(Callback):" % c.variant]
-        out.append('    """%s"""' % c.doc())
-        out.append("")
-        out.append('    name: ClassVar[str] = "%s"' % c.message)
-        out.append('    method: ClassVar[str] = "%s"' % c.method)
-        out.append('    clause: ClassVar[str] = "%s"' % c.clause)
-        if c.fields:
-            out.append("")
-        for f in c.fields:
-            doc = FIELD_DOCS[f[2]] + (" `None` when the RTI provides no value (12.10)." if f[3] else "")
-            out.append("    %s: %s" % (f[2], c.annotation(f)))
-            out.append('    """%s"""' % doc)
-    out += ["", "", "CALLBACKS: tuple[type[Callback], ...] = ("]
-    out += ["    %s," % c.variant for c in callbacks]
-    out.append(")")
-    out.append('"""Every callback class, in the order of the `CallbackRequest` alternatives."""')
-    return "\n".join(out) + "\n"
+    return "\n".join(out + body) + "\n"
 
 
 def gen_stub(services):
     header = open(os.path.join(ROOT, "tools", "stub_header.pyi"), encoding="utf-8").read()
+    # The public names: what the header declares at top level, and the exceptions.
+    public = [n for n in re.findall(r"^(?:class|def) (\w+)", header, flags=re.M) if not n.startswith("_")]
+    public += ["RtiError", "__version__", *EXCEPTIONS]
+    marker = "__version__: str\n"
+    assert marker in header
+    names = "".join('    "%s",\n' % name for name in sorted(public))
+    header = header.replace(marker, marker + "\n__all__ = [\n" + names + "]\n")
     out = [PY_HEADER.rstrip("\n"), header.rstrip("\n")]
     clause = None
     for s in services:

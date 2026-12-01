@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any, TypeVar
-
-import pytest
+from typing import TypeVar
 
 import microrti
+import pytest
 from microrti import CallbackModel, EmbeddedRti, FederateAmbassador, ResignAction, RtiAmbassador, callbacks
 
 FOM = Path(__file__).parent / "fom" / "Fleet.xml"
@@ -47,7 +47,13 @@ class Federate:
         self.rti = rti
         self.recorder = recorder
         self.model = model
-        self.handle: microrti.FederateHandle | None = None
+        self.joined_as: microrti.FederateHandle | None = None
+
+    @property
+    def handle(self) -> microrti.FederateHandle:
+        """The handle of the federate, once it has joined."""
+        assert self.joined_as is not None
+        return self.joined_as
 
     def pump(self, seconds: float = 0.0) -> None:
         """Lets callbacks arrive: evokes them in the EVOKED model, waits in the IMMEDIATE model."""
@@ -110,22 +116,18 @@ class Federation:
                 federate.rti.create_federation_execution_with_time(self.name, FOM, time_name)
             self.created = True
         joined = federate.rti.join_federation_execution_with_name(name, "test", self.name)
-        federate.handle = joined.federate_handle
+        federate.joined_as = joined.federate_handle
         return federate
 
     def close(self) -> None:
         for federate in self.federates:
-            _quietly(lambda f=federate: f.rti.resign_federation_execution(ResignAction.NO_ACTION))
+            with contextlib.suppress(microrti.RtiError):
+                federate.rti.resign_federation_execution(ResignAction.NO_ACTION)
         for federate in self.federates:
-            _quietly(lambda f=federate: f.rti.destroy_federation_execution(self.name))
-            _quietly(federate.rti.disconnect)
-
-
-def _quietly(action: Callable[[], Any]) -> None:
-    try:
-        action()
-    except microrti.RtiError:
-        pass
+            with contextlib.suppress(microrti.RtiError):
+                federate.rti.destroy_federation_execution(self.name)
+            with contextlib.suppress(microrti.RtiError):
+                federate.rti.disconnect()
 
 
 @pytest.fixture

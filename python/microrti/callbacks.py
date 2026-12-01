@@ -11,7 +11,7 @@ Connect in place of a federate ambassador. They work with `match`:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from typing import TYPE_CHECKING, Any, ClassVar
 
 if TYPE_CHECKING:
@@ -43,7 +43,6 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CALLBACKS",
-    "Callback",
     "AnnounceSynchronizationPoint",
     "AttributeIsNotOwned",
     "AttributeIsOwnedByRti",
@@ -51,6 +50,7 @@ __all__ = [
     "AttributeOwnershipUnavailable",
     "AttributesInScope",
     "AttributesOutOfScope",
+    "Callback",
     "ConfirmAttributeOwnershipAcquisitionCancellation",
     "ConfirmAttributeTransportationTypeChange",
     "ConfirmInteractionTransportationTypeChange",
@@ -122,7 +122,7 @@ class Callback:
 
     def arguments(self) -> tuple[Any, ...]:
         """The arguments of the callback, in the order of the `FederateAmbassador` method."""
-        return tuple(getattr(self, name) for name in self.__slots__)
+        return tuple(getattr(self, field.name) for field in fields(self))
 
     def dispatch(self, federate_ambassador: Any) -> None:
         """Invokes the method of this callback on a federate ambassador."""

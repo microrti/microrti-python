@@ -54,7 +54,31 @@ target-version = "py311"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
+[tool.ruff.lint.per-file-ignores]
+# Generated files: the docstrings name long wire messages.
+"python/microrti/_native.pyi" = ["E501"]
+"python/microrti/_federate.py" = ["E501"]
+"python/microrti/callbacks.py" = ["E501"]
+"tests/generated_meta.py" = ["E501"]
+# The first part of the stubs: the generator appends what uses its imports.
+"tools/stub_header.pyi" = ["E501", "F401"]
+# The generator runs on any Python from 3.9 on and is written like the generator of the Rust client.
+"tools/gen_python.py" = ["E501", "UP031", "UP015", "SIM115"]
+
+[tool.ruff.format]
+# The generator decides the layout of what it writes.
+exclude = [
+    "python/microrti/_enums.py",
+    "python/microrti/_federate.py",
+    "python/microrti/_native.pyi",
+    "python/microrti/callbacks.py",
+    "tests/generated_meta.py",
+    "tools/gen_python.py",
+    "tools/stub_header.pyi",
+]
+
 [tool.mypy]
 python_version = "3.11"
 strict = true
-files = ["python/microrti", "examples"]
+mypy_path = "python"
+files = ["python/microrti", "examples", "tests"]

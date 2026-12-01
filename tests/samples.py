@@ -47,7 +47,10 @@ def argument(key: str) -> Any:
     if key in SET_KEYS:
         return {SET_KEYS[key](b"\x00\x00\x00\x01"), SET_KEYS[key](b"\x00\x00\x00\x02")}
     if key in MAP_KEYS:
-        return {MAP_KEYS[key](b"\x00\x00\x00\x01"): b"one", MAP_KEYS[key](b"\x00\x00\x00\x02"): bytearray(b"")}
+        return {
+            MAP_KEYS[key](b"\x00\x00\x00\x01"): b"one",
+            MAP_KEYS[key](b"\x00\x00\x00\x02"): bytearray(b""),
+        }
     if key in ENUM_KEYS:
         return list(ENUM_KEYS[key])[-1]
     return {
@@ -64,7 +67,10 @@ def argument(key: str) -> Any:
             ({microrti.AttributeHandle(b"\x00\x00\x00\x01")}, [microrti.RegionHandle(b"\x00\x00\x00\x02")])
         ],
         "fom_module": FomModule.content("a.xml", "<objectModel/>"),
-        "fom_module_set": [FomModule.content("a.xml", "<objectModel/>"), FomModule.url("https://example.org/b")],
+        "fom_module_set": [
+            FomModule.content("a.xml", "<objectModel/>"),
+            FomModule.url("https://example.org/b"),
+        ],
     }[key]
 
 
@@ -102,7 +108,9 @@ def is_value(key: str | None, value: Any, optional: bool = False) -> bool:
     if key == "federation_execution_information_set":
         return type(value) is set and all(type(i) is microrti.FederationExecutionInformation for i in value)
     if key == "federation_execution_member_information_set":
-        return type(value) is set and all(type(i) is microrti.FederationExecutionMemberInformation for i in value)
+        return type(value) is set and all(
+            type(i) is microrti.FederationExecutionMemberInformation for i in value
+        )
     if key == "federate_handle_save_status_pair_array":
         return type(value) is list and all(
             type(i) is microrti.FederateHandleSaveStatusPair and type(i.save_status) is microrti.SaveStatus

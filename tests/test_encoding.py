@@ -6,9 +6,8 @@ import enum
 import struct
 from pathlib import Path
 
-import pytest
-
 import microrti
+import pytest
 from microrti.encoding import (
     Enumerator,
     FomCodec,
@@ -169,16 +168,14 @@ def test_fom_data_types() -> None:
     # of the array (the boundary of its elements), its count, 4 of padding, and two positions.
     assert len(encoded) == 4 + 4 + (4 + 6) + 6 + 4 + 4 + 32
 
-    for cargo, expected_alternative in (
-        (Variant("Car", 4), "Seats"),
-        (Variant(Enumerator("Truck"), 7.5), "Tons"),
-        (Variant("Bicycle"), None),
+    for cargo, kind, expected_alternative in (
+        (Variant("Car", 4), "Car", "Seats"),
+        (Variant(Enumerator("Truck"), 7.5), "Truck", "Tons"),
+        (Variant("Bicycle"), "Bicycle", None),
     ):
         decoded = codec.decode("Cargo", codec.encode("Cargo", cargo))
         assert type(decoded) is Variant
-        assert decoded.discriminant.name == (
-            cargo.discriminant if isinstance(cargo.discriminant, str) else cargo.discriminant.name
-        )
+        assert type(decoded.discriminant) is Enumerator and decoded.discriminant.name == kind
         assert decoded.value == cargo.value
         assert decoded.alternative == expected_alternative
         assert codec.encode("Cargo", decoded) == codec.encode("Cargo", cargo)

@@ -15,32 +15,22 @@ RTI inside the process (`EmbeddedRti`).
 
 import atexit as _atexit
 
-from . import _native, callbacks, encoding
+from . import _enums, _native, _types
+from . import callbacks as callbacks
+from . import encoding as encoding
 from ._enums import *  # noqa: F403
-from ._enums import __all__ as _enums_all
 from ._federate import FederateAmbassador
 from ._native import *  # noqa: F403
-from ._native import __version__
 from ._types import *  # noqa: F403
-from ._types import __all__ as _types_all
 from .callbacks import Callback
 
 HLA_VERSION: str = _native.RtiAmbassador().hla_version()
 """The HLA version this API implements."""
 
-__all__ = sorted(
-    [
-        "HLA_VERSION",
-        "Callback",
-        "FederateAmbassador",
-        "__version__",
-        "callbacks",
-        "encoding",
-        *_enums_all,
-        *_types_all,
-        *(name for name in dir(_native) if not name.startswith("_")),
-    ]
-)
+__all__ = ["HLA_VERSION", "Callback", "FederateAmbassador", "callbacks", "encoding"]
+__all__ += _enums.__all__
+__all__ += _native.__all__
+__all__ += _types.__all__
 
 # A delivery thread must not enter an interpreter that is shutting down.
 _atexit.register(_native._shutdown)

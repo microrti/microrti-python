@@ -1,0 +1,138 @@
+name: Release
+
+# A tag `vX.Y.Z` builds the Linux wheels and the source distribution and publishes a GitHub release.
+# A manual run builds the same files without publishing anything (to try the build).
+#
+# Nothing is uploaded to PyPI. To publish there later, add a job that needs `build` and `sdist`,
+# downloads the artifacts and uploads them with PyPI "trusted publishing" (an environment named `pypi`
+# and the permission `id-token: write`, no token stored in the repository).
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: check the version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The tag is the version of the package
+        run: |
+          version=$(sed -n '/^\[package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          echo "version $version"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match the package version $version"
+            exit 1
+          fi
+
+  build:
+    name: wheel ${{ matrix.platform }}_${{ matrix.arch }}
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: manylinux_2_28, arch: x86_64, runner: ubuntu-24.04 }
+          - { platform: musllinux_1_2, arch: x86_64, runner: ubuntu-24.04 }
+          - { platform: manylinux_2_28, arch: aarch64, runner: ubuntu-24.04-arm }
+          - { platform: musllinux_1_2, arch: aarch64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and try the wheel in the PyPA image of the platform
+        # One wheel serves every Python from 3.11 on (stable ABI): it is built with the oldest one and
+        # tried with the oldest and the newest of the image.
+        run: |
+          docker run --rm --volume "$PWD:/io" --workdir /io \
+            "quay.io/pypa/${{ matrix.platform }}_${{ matrix.arch }}" \
+            sh -euxc '
+              curl --proto "=https" --tlsv1.2 --silent --show-error --fail https://sh.rustup.rs \
+                | sh -s -- -y --profile minimal --default-toolchain stable
+              . "$HOME/.cargo/env"
+              oldest=/opt/python/cp311-cp311/bin/python
+              "$oldest" -m pip install maturin
+              "$oldest" -m maturin build --release --locked --strip \
+                --interpreter "$oldest" --compatibility ${{ matrix.platform }} --out dist
+              for python in "$oldest" "$(ls -d /opt/python/cp3[0-9][0-9]-cp3[0-9][0-9] | sort -V | tail -1)/bin/python"; do
+                "$python" -m venv "/tmp/try-$(basename "$(dirname "$(dirname "$python")")")"
+                try="/tmp/try-$(basename "$(dirname "$(dirname "$python")")")/bin/python"
+                "$try" -m pip install dist/*.whl
+                (cd /tmp && "$try" /io/examples/two_federates.py && "$try" /io/examples/time_management.py)
+              done
+            '
+          ls -l dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-${{ matrix.platform }}_${{ matrix.arch }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  sdist:
+    name: source distribution
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install the stable toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Build the source distribution
+        run: |
+          python -m pip install maturin
+          maturin sdist --out dist
+      - name: The source distribution builds and works on its own
+        run: |
+          python -m venv /tmp/try
+          /tmp/try/bin/python -m pip install dist/*.tar.gz
+          cd /tmp && /tmp/try/bin/python "$GITHUB_WORKSPACE/examples/two_federates.py"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: publish the GitHub release
+    if: github.ref_type == 'tag'
+    needs: [build, sdist]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Extract the notes of this version from the changelog
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          awk -v v="$version" '
+            /^## \[/ { on = (index($0, "## [" v "]") == 1) ; next }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section for $version"
+            exit 1
+          fi
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "MicroRTI for Python ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag

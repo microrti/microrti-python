@@ -98,7 +98,7 @@ def clock(embedded: EmbeddedRti, ready: threading.Barrier) -> None:
     ready.wait(10)
     for step in range(1, STEPS + 1):
         # A regulating federate may send no earlier than its time plus its lookahead.
-        timestamp = rti.query_logical_time() + rti.query_lookahead()
+        timestamp = float(rti.query_logical_time()) + float(rti.query_lookahead())
         rti.send_interaction_with_time(
             communication, {message: encode("HLAunicodeString", f"tick {step}")}, b"", timestamp
         )

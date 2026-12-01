@@ -1,5 +1,5 @@
 {
- "_comment": "Clause number and service name (IEEE 1516.1-2025 table of contents) for every Federate Protocol service message. Input of tools/gen_client.py.",
+ "_comment": "Clause number and service name (IEEE 1516.1-2025 table of contents) for every Federate Protocol service message. Input of tools/gen_python.py; copied from the MicroRTI repository.",
  "calls": {
   "ConnectRequest": ["4.2", "Connect"],
   "ConnectWithCredentialsRequest": ["4.2", "Connect"],

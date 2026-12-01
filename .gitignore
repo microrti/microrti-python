@@ -1,7 +1,6 @@
 /target/
 /dist/
 /.venv*/
-/.cargo/config.toml
 __pycache__/
 *.py[cod]
 *.so
@@ -11,3 +10,5 @@ __pycache__/
 .ruff_cache/
 .DS_Store
 *.swp
+/.cargo/
+/uv.lock

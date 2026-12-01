@@ -33,7 +33,9 @@ def test_time_management_example() -> None:
     lines = run_example("time_management.py")
     assert lines[-1] == "done"
     # Each federate sees its own events in logical time order, whatever the interleaving of the threads.
-    assert [line for line in lines if line.startswith("clock:")] == [f"clock: granted {step}" for step in range(1, 6)]
+    assert [line for line in lines if line.startswith("clock:")] == [
+        f"clock: granted {step}" for step in range(1, 6)
+    ]
     assert [line for line in lines if line.startswith("follower:")] == [
         *(f"follower: at {step} received tick {step} (TIMESTAMP)" for step in range(1, 6)),
         "follower: granted 5",
@@ -64,7 +66,7 @@ def test_the_python_blocks_of_the_readme_run() -> None:
     assert len(blocks) >= 3
     for block in blocks:
         namespace: dict[str, object] = {"__name__": "readme"}
-        exec(compile(block, "README.md", "exec"), namespace)  # noqa: S102
+        exec(compile(block, "README.md", "exec"), namespace)
 
 
 def test_the_docstring_examples_run() -> None:

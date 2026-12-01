@@ -9,12 +9,12 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 import microrti
+import pytest
 from microrti import CallbackModel, FederateAmbassador, RtiAmbassador, _native, callbacks
 
 from . import samples
@@ -107,26 +107,30 @@ def test_the_services_written_by_hand_send_their_requests() -> None:
     configuration = microrti.RtiConfiguration("mock://rti", additional_settings="verbose=true")
     credentials = microrti.Credentials("Badge", b"\x01")
     modules = [microrti.FomModule.content("a.xml", "<objectModel/>")]
-    seen = []
-    for connect in (
+    seen: list[str] = []
+    connects: list[Callable[[RtiAmbassador], object]] = [
         lambda rti: rti.connect(None, CallbackModel.EVOKED),
         lambda rti: rti.connect_with_credentials(None, CallbackModel.EVOKED, credentials),
         lambda rti: rti.connect_with_configuration(None, CallbackModel.EVOKED, configuration),
         lambda rti: rti.connect_with_configuration_and_credentials(
             None, CallbackModel.EVOKED, configuration, credentials
         ),
-    ):
+    ]
+    for connect in connects:
         link = _native._MockLink()
         rti = link.ambassador()
         connect(rti)
         seen += link.take_requests()
-        for join in (
-            lambda: rti.join_federation_execution("type", "federation"),
-            lambda: rti.join_federation_execution_with_modules("type", "federation", modules),
-            lambda: rti.join_federation_execution_with_name("name", "type", "federation"),
-            lambda: rti.join_federation_execution_with_name_and_modules("name", "type", "federation", modules),
-        ):
-            joined = join()
+        joins: list[Callable[[RtiAmbassador], microrti.JoinResult]] = [
+            lambda rti: rti.join_federation_execution("type", "federation"),
+            lambda rti: rti.join_federation_execution_with_modules("type", "federation", modules),
+            lambda rti: rti.join_federation_execution_with_name("name", "type", "federation"),
+            lambda rti: rti.join_federation_execution_with_name_and_modules(
+                "name", "type", "federation", modules
+            ),
+        ]
+        for join in joins:
+            joined = join(rti)
             assert type(joined) is microrti.JoinResult and joined.time_kind is microrti.TimeKind.FLOAT64
             rti.resign_federation_execution(microrti.ResignAction.DELETE_OBJECTS)
             seen += link.take_requests()
@@ -173,10 +177,10 @@ def test_collections_accept_any_iterable_but_not_text() -> None:
     with pytest.raises(TypeError, match="argument 'object_instance_names'"):
         rti.reserve_multiple_object_instance_names("one name")
     with pytest.raises(TypeError, match="argument 'attribute_values'"):
-        rti.update_attribute_values(samples.argument("object_instance_handle"), [attribute])
+        rti.update_attribute_values(samples.argument("object_instance_handle"), [attribute])  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="argument 'attribute_values'"):
-        rti.update_attribute_values(samples.argument("object_instance_handle"), {attribute: "text"})
-    with pytest.raises(ValueError, match="argument 'lower'|argument 'range_bounds'"):
+        rti.update_attribute_values(samples.argument("object_instance_handle"), {attribute: "text"})  # type: ignore[dict-item]
+    with pytest.raises(ValueError, match=r"argument 'range_bounds'"):
         rti.set_range_bounds(samples.argument("region_handle"), samples.argument("dimension_handle"), (-1, 5))
     rti.set_range_bounds(samples.argument("region_handle"), samples.argument("dimension_handle"), (1, 5))
     assert link.take_requests() == ["SetRangeBoundsRequest"]
@@ -215,7 +219,9 @@ def test_every_callback_has_a_class_and_a_method(callback: tuple[Any, ...]) -> N
 
 
 def test_callback_classes_are_in_protocol_order() -> None:
-    assert [callback_class.__name__ for callback_class in callbacks.CALLBACKS] == [name for name, *_ in CALLBACKS]
+    assert [callback_class.__name__ for callback_class in callbacks.CALLBACKS] == [
+        name for name, *_ in CALLBACKS
+    ]
     assert sorted(callbacks.__all__) == sorted(["CALLBACKS", "Callback", *(name for name, *_ in CALLBACKS)])
 
 
@@ -279,7 +285,9 @@ def stub_classes() -> dict[str, ast.ClassDef]:
 def stub_members(node: ast.ClassDef) -> set[str]:
     functions = {item.name for item in node.body if isinstance(item, ast.FunctionDef)}
     attributes = {
-        item.target.id for item in node.body if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name)
+        item.target.id
+        for item in node.body
+        if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name)
     }
     return functions | attributes
 
@@ -325,7 +333,9 @@ def test_every_service_of_the_rust_client_has_its_python_method() -> None:
     generated = re.findall(r"^\s+fn (\w+)\(", (client / "services.rs").read_text(), flags=re.M)
     assert len(generated) == len(GENERATED_SERVICES)
     ambassador = (client / "ambassador.rs").read_text()
-    public = re.findall(r"^    pub fn (\w+)\(", ambassador[ambassador.index("impl RtiAmbassador {") :], flags=re.M)
+    public = re.findall(
+        r"^    pub fn (\w+)\(", ambassador[ambassador.index("impl RtiAmbassador {") :], flags=re.M
+    )
     constructors = {"new", "with_connectors", "with_connector", "with_link", "downgrade"}
     rust = set(generated) | (set(public) - constructors)
     python = {name for name in dir(RtiAmbassador) if not name.startswith("_")}

@@ -18,6 +18,7 @@ Leave with the end of the input (Ctrl-D) or with Ctrl-C.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import queue
 import sys
@@ -68,10 +69,8 @@ class Room:
             return None
 
     def enter(self) -> None:
-        try:
+        with contextlib.suppress(microrti.FederationExecutionAlreadyExists):
             self.rti.create_federation_execution(self.federation, FOM)
-        except microrti.FederationExecutionAlreadyExists:
-            pass
         self.rti.join_federation_execution_with_name(self.name, "chat", self.federation)
 
     def leave(self) -> bool:

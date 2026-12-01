@@ -1,0 +1,172 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # The revision of MicroRTI whose `microrti` and `chat` binaries the network tests run against.
+  MICRORTI_REF: v0.1.1
+
+jobs:
+  checks:
+    name: generator, fmt, clippy, ruff, mypy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install the stable toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: checks-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: checks-${{ runner.os }}-
+      - name: Install the Python tools
+        run: python -m pip install maturin pytest ruff mypy
+      - name: Generated files are up to date
+        run: python tools/gen_python.py --check
+      - name: Format (Rust)
+        run: cargo fmt -- --check
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Ruff
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Build and install the package
+        run: python -m pip install --verbose .
+      - name: Mypy (package, examples and tests against the stubs)
+        run: mypy
+
+  msrv:
+    name: minimum supported Rust version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install the toolchain named by rust-version
+        run: |
+          msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+          echo "MSRV=$msrv" >> "$GITHUB_ENV"
+          rustup toolchain install "$msrv" --profile minimal
+      - name: Check
+        run: cargo "+$MSRV" check --all-targets --locked
+
+  wheel:
+    name: build the wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install the stable toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: wheel-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: wheel-${{ runner.os }}-
+      - name: Build one wheel for every supported Python (stable ABI)
+        run: |
+          python -m pip install maturin
+          maturin build --release --locked --out dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel
+          path: dist/*.whl
+          if-no-files-found: error
+
+  rti:
+    name: build the MicroRTI binaries for the network tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: microrti/microrti
+          ref: ${{ env.MICRORTI_REF }}
+      - name: Install the stable toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: rti-${{ runner.os }}-${{ env.MICRORTI_REF }}
+      - name: Build
+        run: cargo build --locked -p microrti -p microrti-examples --bin microrti --bin chat
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rti
+          path: |
+            target/debug/microrti
+            target/debug/chat
+          if-no-files-found: error
+
+  tests:
+    name: tests on Python ${{ matrix.python }}
+    needs: [wheel, rti]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheel
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rti
+          path: rti
+      - name: Install the wheel
+        run: |
+          chmod +x rti/microrti rti/chat
+          python -m pip install pytest dist/*.whl
+      - name: Tests
+        env:
+          MICRORTI_BIN: ${{ github.workspace }}/rti/microrti
+          MICRORTI_CHAT_BIN: ${{ github.workspace }}/rti/chat
+        # The tests import the installed wheel: the source tree has no native module.
+        run: python -m pytest -ra

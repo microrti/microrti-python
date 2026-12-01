@@ -5,18 +5,27 @@ from __future__ import annotations
 
 import gc
 import logging
+import signal
 import subprocess
 import sys
 import textwrap
 import threading
 import time
 import weakref
+from collections.abc import Callable
 from typing import Any
 
-import pytest
-
 import microrti
-from microrti import CallbackModel, EmbeddedRti, FederateAmbassador, ResignAction, RtiAmbassador, _native, callbacks
+import pytest
+from microrti import (
+    CallbackModel,
+    EmbeddedRti,
+    FederateAmbassador,
+    ResignAction,
+    RtiAmbassador,
+    _native,
+    callbacks,
+)
 
 from .conftest import FOM, WAIT, Federation
 
@@ -170,7 +179,9 @@ def test_disable_callbacks_waits_for_the_callback_in_progress() -> None:
 # ---- A callback that raises ----
 
 
-def test_an_exception_in_a_callback_is_a_failed_callback_for_the_rti(caplog: pytest.LogCaptureFixture) -> None:
+def test_an_exception_in_a_callback_is_a_failed_callback_for_the_rti(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     class Failing(Labels):
         def synchronization_point_registration_succeeded(self, synchronization_point_label: str) -> None:
             super().synchronization_point_registration_succeeded(synchronization_point_label)
@@ -264,57 +275,57 @@ def test_connection_lost_is_delivered_and_ends_the_connection() -> None:
 # ---- A callback that invokes services ----
 
 
-def test_a_callback_may_invoke_services(federation: Federation) -> None:
-    for model in (CallbackModel.EVOKED, CallbackModel.IMMEDIATE):
-        names: list[str] = []
-        errors: list[BaseException] = []
+@pytest.mark.parametrize("model", list(CallbackModel))
+def test_a_callback_may_invoke_services(federation: Federation, model: CallbackModel) -> None:
+    names: list[str] = []
+    errors: list[BaseException] = []
 
-        class Curious(FederateAmbassador):
-            rti: RtiAmbassador
+    class Curious(FederateAmbassador):
+        rti: RtiAmbassador
 
-            def discover_object_instance(
-                self,
-                object_instance: microrti.ObjectInstanceHandle,
-                object_class: microrti.ObjectClassHandle,
-                object_instance_name: str,
-                producing_federate: microrti.FederateHandle,
-            ) -> None:
-                try:
-                    # Services that answer at once, and one that makes the RTI call the other federate.
-                    assert self.rti.get_object_instance_name(object_instance) == object_instance_name
-                    class_name = self.rti.get_object_class_name(object_class)
-                    owner = self.rti.get_federate_name(producing_federate)
-                    self.rti.request_instance_attribute_value_update(
-                        object_instance, {self.rti.get_attribute_handle(object_class, "Name")}, b"who are you"
-                    )
-                    names.append(f"{object_instance_name}:{class_name}:{owner}")
-                except BaseException as error:
-                    errors.append(error)
-                    raise
+        def discover_object_instance(
+            self,
+            object_instance: microrti.ObjectInstanceHandle,
+            object_class: microrti.ObjectClassHandle,
+            object_instance_name: str,
+            producing_federate: microrti.FederateHandle,
+        ) -> None:
+            try:
+                # Services that answer at once, and one that makes the RTI call the other federate.
+                assert self.rti.get_object_instance_name(object_instance) == object_instance_name
+                class_name = self.rti.get_object_class_name(object_class)
+                owner = self.rti.get_federate_name(producing_federate)
+                self.rti.request_instance_attribute_value_update(
+                    object_instance, {self.rti.get_attribute_handle(object_class, "Name")}, b"who are you"
+                )
+                names.append(f"{object_instance_name}:{class_name}:{owner}")
+            except BaseException as error:
+                errors.append(error)
+                raise
 
-        watcher_federate = Curious()
-        watcher_rti = federation.embedded.ambassador()
-        watcher_federate.rti = watcher_rti
-        watcher_rti.connect(watcher_federate, model)
-        owner = federation.join(f"owner-{model.name}")
-        watcher_rti.join_federation_execution("watcher", federation.name)
-        vehicle = owner.rti.get_object_class_handle("Vehicle")
-        name = owner.rti.get_attribute_handle(vehicle, "Name")
-        owner.rti.publish_object_class_attributes(vehicle, {name})
-        watcher_rti.subscribe_object_class_attributes(watcher_rti.get_object_class_handle("Vehicle"), {name})
-        instance = owner.rti.register_object_instance(vehicle)
-        instance_name = owner.rti.get_object_instance_name(instance)
-        deadline = time.monotonic() + WAIT
-        while not names and not errors and time.monotonic() < deadline:
-            watcher_rti.evoke_multiple_callbacks(0.01, 0.1)
-        assert errors == []
-        assert names == [f"{instance_name}:HLAobjectRoot.Vehicle:owner-{model.name}"]
-        # The service the callback invoked reached the other federate.
-        provide = owner.wait_for(callbacks.ProvideAttributeValueUpdate)
-        assert provide.object_instance == instance and provide.user_supplied_tag == b"who are you"
-        watcher_rti.resign_federation_execution(ResignAction.NO_ACTION)
-        watcher_rti.disconnect()
-        owner.rti.resign_federation_execution(ResignAction.DELETE_OBJECTS)
+    watcher_federate = Curious()
+    watcher_rti = federation.embedded.ambassador()
+    watcher_federate.rti = watcher_rti
+    watcher_rti.connect(watcher_federate, model)
+    owner = federation.join(f"owner-{model.name}")
+    watcher_rti.join_federation_execution("watcher", federation.name)
+    vehicle = owner.rti.get_object_class_handle("Vehicle")
+    name = owner.rti.get_attribute_handle(vehicle, "Name")
+    owner.rti.publish_object_class_attributes(vehicle, {name})
+    watcher_rti.subscribe_object_class_attributes(watcher_rti.get_object_class_handle("Vehicle"), {name})
+    instance = owner.rti.register_object_instance(vehicle)
+    instance_name = owner.rti.get_object_instance_name(instance)
+    deadline = time.monotonic() + WAIT
+    while not names and not errors and time.monotonic() < deadline:
+        watcher_rti.evoke_multiple_callbacks(0.01, 0.1)
+    assert errors == []
+    assert names == [f"{instance_name}:HLAobjectRoot.Vehicle:owner-{model.name}"]
+    # The service the callback invoked reached the other federate.
+    provide = owner.wait_for(callbacks.ProvideAttributeValueUpdate)
+    assert provide.object_instance == instance and provide.user_supplied_tag == b"who are you"
+    watcher_rti.resign_federation_execution(ResignAction.NO_ACTION)
+    watcher_rti.disconnect()
+    owner.rti.resign_federation_execution(ResignAction.DELETE_OBJECTS)
 
 
 @pytest.mark.parametrize("model", list(CallbackModel))
@@ -326,7 +337,7 @@ def test_the_services_of_12_8_are_refused_inside_a_callback(model: CallbackModel
         rti: RtiAmbassador
 
         def synchronization_point_registration_succeeded(self, synchronization_point_label: str) -> None:
-            attempts = {
+            attempts: dict[str, Callable[[], object]] = {
                 "connect": lambda: self.rti.connect(None, CallbackModel.EVOKED),
                 "disconnect": self.rti.disconnect,
                 "join": lambda: self.rti.join_federation_execution("type", "federation"),
@@ -366,14 +377,24 @@ def test_the_services_of_12_8_are_refused_inside_a_callback(model: CallbackModel
 # ---- Several federates, several threads ----
 
 
-def chatter(federation: Federation, name: str, model: CallbackModel, lines: int, peers: int, ready: threading.Barrier,
-            results: dict[str, list[str]], errors: list[BaseException]) -> None:
+def chatter(
+    federation: Federation,
+    name: str,
+    model: CallbackModel,
+    lines: int,
+    peers: int,
+    ready: threading.Barrier,
+    results: dict[str, list[str]],
+    errors: list[BaseException],
+) -> None:
     """One federate living on one Python thread: says `lines` lines and hears those of its peers."""
     try:
         heard: list[str] = []
 
         class Ear(FederateAmbassador):
-            def receive_interaction(self, interaction_class: Any, parameter_values: dict[Any, bytes], *rest: Any) -> None:
+            def receive_interaction(
+                self, interaction_class: Any, parameter_values: dict[Any, bytes], *rest: Any
+            ) -> None:
                 heard.append(microrti.encoding.decode("HLAunicodeString", parameter_values[text]))
 
         rti = federation.embedded.ambassador()
@@ -385,7 +406,9 @@ def chatter(federation: Federation, name: str, model: CallbackModel, lines: int,
         rti.subscribe_interaction_class(hail)
         ready.wait(WAIT)
         for number in range(lines):
-            rti.send_interaction(hail, {text: microrti.encoding.encode("HLAunicodeString", f"{name} {number}")})
+            rti.send_interaction(
+                hail, {text: microrti.encoding.encode("HLAunicodeString", f"{name} {number}")}
+            )
             if model is CallbackModel.EVOKED:
                 rti.evoke_multiple_callbacks(0.0, 0.05)
         deadline = time.monotonic() + WAIT
@@ -597,9 +620,43 @@ def test_sys_exit_in_an_evoked_callback_ends_the_script() -> None:
     assert finished.stdout == ""
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX signals")
+@pytest.mark.parametrize("call", ["rti.evoke_callback(60.0)", "rti.evoke_multiple_callbacks(60.0, 60.0)"])
+def test_ctrl_c_interrupts_a_long_evoke(call: str) -> None:
+    script = f"""
+        import sys
+        from microrti import CallbackModel, EmbeddedRti
+        rti = EmbeddedRti().ambassador()
+        rti.connect(None, CallbackModel.EVOKED)
+        try:
+            print("waiting", flush=True)
+            {call}
+        except KeyboardInterrupt:
+            print("interrupted", flush=True)
+            sys.exit(3)
+        """
+    process = subprocess.Popen(
+        [sys.executable, "-c", textwrap.dedent(script)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert process.stdout is not None
+        assert process.stdout.readline().strip() == "waiting"
+        started = time.monotonic()
+        process.send_signal(signal.SIGINT)
+        output, errors = process.communicate(timeout=WAIT)
+    finally:
+        process.kill()
+        process.wait()
+    assert (process.returncode, output.strip()) == (3, "interrupted"), errors
+    assert time.monotonic() - started < WAIT
+
+
 def test_embedded_rti_outlives_its_python_object() -> None:
     rti = EmbeddedRti().ambassador()
     gc.collect()
     rti.connect(None, CallbackModel.EVOKED)
-    assert rti.list_federation_executions() is None
+    rti.list_federation_executions()
     rti.disconnect()

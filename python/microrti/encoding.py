@@ -17,12 +17,12 @@ How data types map to Python values:
 
 | Data type | Python value |
 | --- | --- |
-| integer basic representations (`HLAinteger16BE` ... `HLAunsignedInteger64LE`, `HLAoctetPairBE`) | `int` |
+| integer representations (`HLAinteger16BE` ... `HLAunsignedInteger64LE`, `HLAoctetPairBE`) | `int` |
 | `HLAfloat32BE/LE`, `HLAfloat64BE/LE` | `float` |
 | `HLAoctet`, `HLAbyte` | `int` |
 | `HLAASCIIchar`, `HLAunicodeChar` | `str` of one character |
 | `HLAboolean` | `bool` |
-| other enumerated data types | `Enumerator`; a name, a number or an `enum.Enum` member (by its name) to encode |
+| other enumerated data types | `Enumerator`; to encode, also a name, a number or an `enum.Enum` member |
 | arrays of characters (`HLAASCIIstring`, `HLAunicodeString`) | `str` |
 | arrays of bytes (`HLAopaqueData`, `HLAlogicalTime`) | `bytes`; a logical time object to encode |
 | the handle arrays of the MIM (`HLAfederateHandle` ...) | `bytes`; a handle object to encode |

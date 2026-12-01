@@ -41,5 +41,14 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     embedded::register(module)?;
     encoding::register(module)?;
     mock::register(module)?;
+    // The public names; the test support and the hooks of the package start with an underscore.
+    let mut public = Vec::new();
+    for name in module.dir()?.iter() {
+        let name: String = name.extract()?;
+        if !name.starts_with('_') || name == "__version__" {
+            public.push(name);
+        }
+    }
+    module.setattr("__all__", public)?;
     Ok(())
 }

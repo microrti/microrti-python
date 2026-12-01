@@ -7,9 +7,8 @@ import enum
 import math
 import pickle
 
-import pytest
-
 import microrti
+import pytest
 from microrti import (
     AttributeHandle,
     Credentials,
@@ -42,7 +41,11 @@ HANDLE_CLASSES = [
 
 @pytest.mark.parametrize("handle_class", HANDLE_CLASSES)
 def test_handles_are_opaque_values(handle_class: type) -> None:
-    one, same, other = handle_class(b"\x00\x01"), handle_class(bytearray(b"\x00\x01")), handle_class(b"\x00\x02")
+    one, same, other = (
+        handle_class(b"\x00\x01"),
+        handle_class(bytearray(b"\x00\x01")),
+        handle_class(b"\x00\x02"),
+    )
     assert one == same and hash(one) == hash(same)
     assert one != other
     assert one < other <= other and other > one >= same
@@ -109,7 +112,9 @@ def test_float_time() -> None:
     time = HLAfloat64Time(1.5)
     assert time.value == 1.5 and float(time) == 1.5
     assert HLAfloat64Time(2) == HLAfloat64Time(2.0)
-    assert HLAfloat64Time(-0.0) == HLAfloat64Time(0.0) and hash(HLAfloat64Time(-0.0)) == hash(HLAfloat64Time(0.0))
+    assert HLAfloat64Time(-0.0) == HLAfloat64Time(0.0) and hash(HLAfloat64Time(-0.0)) == hash(
+        HLAfloat64Time(0.0)
+    )
     assert time + HLAfloat64Interval(0.5) == HLAfloat64Time(2.0)
     assert time - HLAfloat64Interval(0.5) == HLAfloat64Time(1.0)
     assert time.distance(HLAfloat64Time(4.0)) == HLAfloat64Interval(2.5)
