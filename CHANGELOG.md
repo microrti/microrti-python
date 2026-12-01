@@ -6,8 +6,16 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
 On top of the MicroRTI Rust crates 0.3.0 (they were 0.1.1). The Python API is the same; what changes
 comes from the crates, whose changelog says more.
+
+### Added
+
+- The first release on GitHub: wheels for Linux (`manylinux_2_28` and `musllinux_1_2`, x86_64 and
+  aarch64) and the source distribution, with their SHA-256. Nothing is published on PyPI; the README says
+  how to install from the release.
 
 ### Changed
 
