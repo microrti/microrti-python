@@ -11,7 +11,7 @@ use pyo3::exceptions::{PyKeyError, PyOSError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyBytes, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple};
 
-use crate::convert::{Cx, FromPy, bytes_like, python_class, type_error};
+use crate::convert::{Cx, FromPy, arg, bytes_like, python_class, type_error};
 use crate::errors::rti_err;
 use crate::handles::handle_bytes;
 use crate::time::time_bytes;
@@ -28,9 +28,9 @@ fn codec_err(py: Python<'_>, error: CodecError) -> PyErr {
     }
 }
 
-/// Name and content of a module given as a `FomModule` or a path.
-fn read_module(value: &Bound<'_, PyAny>) -> PyResult<(String, Vec<u8>)> {
-    match client::FomModule::from_py(value, &Cx::default())? {
+/// Name and content of a module.
+fn read_module(module: client::FomModule) -> PyResult<(String, Vec<u8>)> {
+    match module {
         client::FomModule::File(path) => {
             let content = std::fs::read(&path)
                 .map_err(|error| PyOSError::new_err(format!("{}: {error}", path.display())))?;
@@ -199,25 +199,20 @@ impl FomCodec {
         mim: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Self> {
         let fom_err = |error: microrti_fom::FomError| rti_err(py, RtiError::from(error));
+        let cx = Cx::default();
         let mut fdd = match mim {
             Some(mim) => {
-                let (name, content) = read_module(mim)?;
+                let (name, content) = read_module(arg(mim, "mim", &cx)?)?;
                 Fdd::with_mim(parse_mim(&name, &content).map_err(fom_err)?).map_err(fom_err)?
             }
             None => Fdd::with_standard_mim(),
         };
         let mut parsed = Vec::new();
         if let Some(modules) = modules {
-            if modules.is_instance_of::<PyString>() || modules.is_instance_of::<crate::types::FomModule>() {
-                let (name, content) = read_module(modules)?;
+            let modules: Vec<client::FomModule> = arg(modules, "modules", &cx)?;
+            for module in modules {
+                let (name, content) = read_module(module)?;
                 parsed.push(parse_module(&name, &content).map_err(fom_err)?);
-            } else {
-                for module in
-                    modules.try_iter().map_err(|_| type_error("a list of FomModule or paths", modules))?
-                {
-                    let (name, content) = read_module(&module?)?;
-                    parsed.push(parse_module(&name, &content).map_err(fom_err)?);
-                }
             }
         }
         if !parsed.is_empty() {
