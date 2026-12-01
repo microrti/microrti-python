@@ -1,0 +1,126 @@
+"""The small records services return and callbacks carry, and the logical time aliases."""
+
+from __future__ import annotations
+
+import enum
+from typing import NamedTuple, TypeAlias
+
+from ._enums import AdditionalSettingsResultCode, RestoreStatus, SaveStatus
+from ._native import (
+    FederateHandle,
+    HLAfloat64Interval,
+    HLAfloat64Time,
+    HLAinteger64Interval,
+    HLAinteger64Time,
+)
+
+__all__ = [
+    "ConfigurationResult",
+    "FederateHandleSaveStatusPair",
+    "FederateRestoreStatus",
+    "FederationExecutionInformation",
+    "FederationExecutionMemberInformation",
+    "JoinResult",
+    "LogicalTime",
+    "LogicalTimeInterval",
+    "RangeBounds",
+    "TimeKind",
+]
+
+LogicalTime: TypeAlias = HLAinteger64Time | HLAfloat64Time
+"""A logical time of one of the two standardized representations (12.4)."""
+
+LogicalTimeInterval: TypeAlias = HLAinteger64Interval | HLAfloat64Interval
+"""A logical time interval of one of the two standardized representations (12.4)."""
+
+
+class TimeKind(enum.Enum):
+    """One of the standardized time representations; the value is its name in the standard."""
+
+    INTEGER64 = "HLAinteger64Time"
+    FLOAT64 = "HLAfloat64Time"
+
+    def time(self, value: float) -> LogicalTime:
+        """A logical time of this representation."""
+        return HLAinteger64Time(_integer(value)) if self is TimeKind.INTEGER64 else HLAfloat64Time(value)
+
+    def interval(self, value: float) -> LogicalTimeInterval:
+        """A logical time interval of this representation."""
+        if self is TimeKind.INTEGER64:
+            return HLAinteger64Interval(_integer(value))
+        return HLAfloat64Interval(value)
+
+
+def _integer(value: float) -> int:
+    if isinstance(value, int):
+        return value
+    raise TypeError("HLAinteger64Time takes an int")
+
+
+class RangeBounds(NamedTuple):
+    """Lower and upper bound of a range on one dimension (9.1)."""
+
+    lower: int
+    upper: int
+
+
+class ConfigurationResult(NamedTuple):
+    """What the RTI did with the configuration passed to Connect (4.2)."""
+
+    configuration_used: bool
+    """The named configuration was found and used."""
+    address_used: bool
+    """The RTI address was used."""
+    additional_settings_result_code: AdditionalSettingsResultCode
+    """What happened to the additional settings."""
+    message: str
+    """Human readable details, possibly empty."""
+
+
+class JoinResult(NamedTuple):
+    """Result of Join Federation Execution (4.11)."""
+
+    federate_handle: FederateHandle
+    """Handle of the joined federate."""
+    logical_time_implementation_name: str
+    """Name of the logical time implementation of the federation execution."""
+    time_kind: TimeKind
+    """The same information as a `TimeKind`."""
+
+
+class FederationExecutionInformation(NamedTuple):
+    """One entry of the Report Federation Executions callback (4.8)."""
+
+    federation_execution_name: str
+    """Name of the federation execution."""
+    logical_time_implementation_name: str
+    """Name of its logical time implementation, for example `HLAfloat64Time`."""
+
+
+class FederationExecutionMemberInformation(NamedTuple):
+    """One entry of the Report Federation Execution Members callback (4.10)."""
+
+    federate_name: str
+    """Name of the joined federate."""
+    federate_type: str
+    """Type of the joined federate."""
+
+
+class FederateHandleSaveStatusPair(NamedTuple):
+    """Save status of one federate, from the Federation Save Status Response callback (4.26)."""
+
+    federate: FederateHandle
+    """The federate."""
+    save_status: SaveStatus
+    """Its progress in the save."""
+
+
+class FederateRestoreStatus(NamedTuple):
+    """Restore status of one federate, from the Federation Restore Status Response callback (4.35)."""
+
+    pre_restore_handle: FederateHandle
+    """Handle of the federate before the restore."""
+    post_restore_handle: FederateHandle | None
+    """Handle of the federate after the restore; `None` for a federate that takes no part in a restore."""
+    restore_status: RestoreStatus
+    """Its progress in the restore."""

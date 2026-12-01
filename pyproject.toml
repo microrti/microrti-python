@@ -1,0 +1,60 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "microrti"
+description = "Python client for HLA 4 (IEEE 1516.1-2025) RTIs over the Federate Protocol, with an embedded RTI"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "The MicroRTI authors" }]
+requires-python = ">=3.11"
+keywords = ["hla", "rti", "simulation", "ieee-1516", "federate"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering",
+    "Topic :: System :: Distributed Computing",
+    "Typing :: Typed",
+]
+dynamic = ["version"]
+
+[project.urls]
+Repository = "https://github.com/microrti/microrti-python"
+Changelog = "https://github.com/microrti/microrti-python/blob/main/CHANGELOG.md"
+"MicroRTI (the RTI and the Rust client)" = "https://github.com/microrti/microrti"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.9", "mypy>=1.14"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "microrti._native"
+features = ["pyo3/extension-module"]
+include = [{ path = "proto/*.proto", format = "sdist" }, { path = "tools/*", format = "sdist" }]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["python/microrti", "examples"]

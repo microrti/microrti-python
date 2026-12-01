@@ -1,0 +1,438 @@
+"""Type stubs of the native module `microrti._native`. Import from `microrti`, not from here."""
+
+import os
+from collections.abc import Callable, Iterable, Mapping
+from typing import Any, ClassVar, TypeAlias, final
+
+from ._enums import CallbackModel, OrderType, ResignAction, ServiceGroup
+from ._federate import FederateAmbassador
+from ._types import (
+    ConfigurationResult,
+    JoinResult,
+    LogicalTime,
+    LogicalTimeInterval,
+    RangeBounds,
+    TimeKind,
+)
+from .callbacks import Callback
+
+__version__: str
+
+BytesLike: TypeAlias = bytes | bytearray | memoryview
+
+class _Handle:
+    def __init__(self, encoded: BytesLike) -> None: ...
+    @property
+    def encoded(self) -> bytes:
+        """The encoded bytes of the handle."""
+    def __bytes__(self) -> bytes: ...
+    def __hash__(self) -> int: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __lt__(self, other: Any) -> bool: ...
+    def __le__(self, other: Any) -> bool: ...
+    def __gt__(self, other: Any) -> bool: ...
+    def __ge__(self, other: Any) -> bool: ...
+
+@final
+class FederateHandle(_Handle):
+    """Handle of a joined federate."""
+
+@final
+class ObjectClassHandle(_Handle):
+    """Handle of an object class of the FDD."""
+
+@final
+class AttributeHandle(_Handle):
+    """Handle of a class attribute of the FDD."""
+
+@final
+class InteractionClassHandle(_Handle):
+    """Handle of an interaction class of the FDD."""
+
+@final
+class ParameterHandle(_Handle):
+    """Handle of an interaction parameter of the FDD."""
+
+@final
+class ObjectInstanceHandle(_Handle):
+    """Handle of an object instance."""
+
+@final
+class DimensionHandle(_Handle):
+    """Handle of a dimension of the FDD."""
+
+@final
+class RegionHandle(_Handle):
+    """Handle of a region created with Create Region."""
+
+@final
+class TransportationTypeHandle(_Handle):
+    """Handle of a transportation type."""
+
+@final
+class MessageRetractionHandle(_Handle):
+    """Handle of a sent message that may still be retracted."""
+
+@final
+class HLAinteger64Interval:
+    """A logical time interval of the representation `HLAinteger64Time`."""
+
+    def __init__(self, value: int = 0) -> None: ...
+    @property
+    def value(self) -> int:
+        """The value as a number."""
+    def encode(self) -> bytes:
+        """The 8-byte big-endian encoded form."""
+    @staticmethod
+    def decode(encoded: BytesLike) -> HLAinteger64Interval:
+        """Decodes the 8-byte big-endian encoded form."""
+    @staticmethod
+    def zero() -> HLAinteger64Interval:
+        """The zero interval."""
+    @staticmethod
+    def epsilon() -> HLAinteger64Interval:
+        """The epsilon interval: the smallest positive interval of this representation."""
+    def is_zero(self) -> bool:
+        """True for the zero interval."""
+    def is_epsilon(self) -> bool:
+        """True for the epsilon interval."""
+    def __add__(self, other: HLAinteger64Interval) -> HLAinteger64Interval: ...
+    def __sub__(self, other: HLAinteger64Interval) -> HLAinteger64Interval: ...
+    def __int__(self) -> int: ...
+    def __float__(self) -> float: ...
+    def __hash__(self) -> int: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __lt__(self, other: HLAinteger64Interval) -> bool: ...
+    def __le__(self, other: HLAinteger64Interval) -> bool: ...
+    def __gt__(self, other: HLAinteger64Interval) -> bool: ...
+    def __ge__(self, other: HLAinteger64Interval) -> bool: ...
+
+@final
+class HLAfloat64Interval:
+    """A logical time interval of the representation `HLAfloat64Time`."""
+
+    def __init__(self, value: float = 0.0) -> None: ...
+    @property
+    def value(self) -> float:
+        """The value as a number."""
+    def encode(self) -> bytes:
+        """The 8-byte big-endian encoded form."""
+    @staticmethod
+    def decode(encoded: BytesLike) -> HLAfloat64Interval:
+        """Decodes the 8-byte big-endian encoded form."""
+    @staticmethod
+    def zero() -> HLAfloat64Interval:
+        """The zero interval."""
+    @staticmethod
+    def epsilon() -> HLAfloat64Interval:
+        """The epsilon interval: the smallest positive interval of this representation."""
+    def is_zero(self) -> bool:
+        """True for the zero interval."""
+    def is_epsilon(self) -> bool:
+        """True for the epsilon interval."""
+    def __add__(self, other: HLAfloat64Interval) -> HLAfloat64Interval: ...
+    def __sub__(self, other: HLAfloat64Interval) -> HLAfloat64Interval: ...
+    def __float__(self) -> float: ...
+    def __hash__(self) -> int: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __lt__(self, other: HLAfloat64Interval) -> bool: ...
+    def __le__(self, other: HLAfloat64Interval) -> bool: ...
+    def __gt__(self, other: HLAfloat64Interval) -> bool: ...
+    def __ge__(self, other: HLAfloat64Interval) -> bool: ...
+
+@final
+class HLAinteger64Time:
+    """A logical time of the representation `HLAinteger64Time`: a 64-bit signed integer."""
+
+    def __init__(self, value: int = 0) -> None: ...
+    @property
+    def value(self) -> int:
+        """The value as a number."""
+    def encode(self) -> bytes:
+        """The 8-byte big-endian encoded form."""
+    @staticmethod
+    def decode(encoded: BytesLike) -> HLAinteger64Time:
+        """Decodes the 8-byte big-endian encoded form."""
+    @staticmethod
+    def initial() -> HLAinteger64Time:
+        """The initial time of this representation."""
+    @staticmethod
+    def final() -> HLAinteger64Time:
+        """The final time of this representation."""
+    def is_initial(self) -> bool:
+        """True for the initial time."""
+    def is_final(self) -> bool:
+        """True for the final time."""
+    def distance(self, other: HLAinteger64Time) -> HLAinteger64Interval:
+        """The distance to another time of the same representation, as an interval."""
+    def __add__(self, interval: HLAinteger64Interval) -> HLAinteger64Time: ...
+    def __sub__(self, interval: HLAinteger64Interval) -> HLAinteger64Time: ...
+    def __int__(self) -> int: ...
+    def __float__(self) -> float: ...
+    def __hash__(self) -> int: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __lt__(self, other: HLAinteger64Time) -> bool: ...
+    def __le__(self, other: HLAinteger64Time) -> bool: ...
+    def __gt__(self, other: HLAinteger64Time) -> bool: ...
+    def __ge__(self, other: HLAinteger64Time) -> bool: ...
+
+@final
+class HLAfloat64Time:
+    """A logical time of the representation `HLAfloat64Time`: a double that is not NaN."""
+
+    def __init__(self, value: float = 0.0) -> None: ...
+    @property
+    def value(self) -> float:
+        """The value as a number."""
+    def encode(self) -> bytes:
+        """The 8-byte big-endian encoded form."""
+    @staticmethod
+    def decode(encoded: BytesLike) -> HLAfloat64Time:
+        """Decodes the 8-byte big-endian encoded form."""
+    @staticmethod
+    def initial() -> HLAfloat64Time:
+        """The initial time of this representation."""
+    @staticmethod
+    def final() -> HLAfloat64Time:
+        """The final time of this representation."""
+    def is_initial(self) -> bool:
+        """True for the initial time."""
+    def is_final(self) -> bool:
+        """True for the final time."""
+    def distance(self, other: HLAfloat64Time) -> HLAfloat64Interval:
+        """The distance to another time of the same representation, as an interval."""
+    def __add__(self, interval: HLAfloat64Interval) -> HLAfloat64Time: ...
+    def __sub__(self, interval: HLAfloat64Interval) -> HLAfloat64Time: ...
+    def __float__(self) -> float: ...
+    def __hash__(self) -> int: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __lt__(self, other: HLAfloat64Time) -> bool: ...
+    def __le__(self, other: HLAfloat64Time) -> bool: ...
+    def __gt__(self, other: HLAfloat64Time) -> bool: ...
+    def __ge__(self, other: HLAfloat64Time) -> bool: ...
+
+@final
+class FomModule:
+    """Designator of a FOM module or MIM for Create and Join Federation Execution (4.5, 4.11).
+
+    Wherever a module is expected, a `str` or `os.PathLike` is taken as the path of a local file.
+    """
+
+    @staticmethod
+    def file(path: str | os.PathLike[str]) -> FomModule:
+        """A module read from a local file when the service is invoked; its name and content are sent."""
+    @staticmethod
+    def content(name: str, content: BytesLike | str) -> FomModule:
+        """A module given by file name and full content (`bytes`, or `str` encoded as UTF-8)."""
+    @staticmethod
+    def compressed(archive: BytesLike) -> FomModule:
+        """A module compressed as a ZIP archive."""
+    @staticmethod
+    def url(url: str) -> FomModule:
+        """A module the RTI fetches from a URL."""
+
+@final
+class RtiConfiguration:
+    """The optional arguments of Connect that select and tune the RTI (4.2).
+
+    Wherever a configuration is expected, a `str` is taken as the RTI address.
+    """
+
+    def __init__(
+        self, rti_address: str = "", *, configuration_name: str = "", additional_settings: str = ""
+    ) -> None: ...
+    @property
+    def rti_address(self) -> str:
+        """Address of the RTI, empty for the default. Its scheme selects the transport."""
+    @property
+    def configuration_name(self) -> str:
+        """Name of a configuration known to the RTI, empty for the default."""
+    @property
+    def additional_settings(self) -> str:
+        """Implementation specific settings, one `KEY=VALUE` per line."""
+
+@final
+class Credentials:
+    """Credentials presented to the authorization service of the RTI by Connect (12.5)."""
+
+    def __init__(self, credentials_type: str, data: BytesLike) -> None: ...
+    @staticmethod
+    def no_credentials() -> Credentials:
+        """The predefined `HLAnoCredentials`."""
+    @staticmethod
+    def plain_text_password(password: str) -> Credentials:
+        """The predefined `HLAplainTextPassword` (12.6)."""
+    @property
+    def credentials_type(self) -> str:
+        """Name of the credentials type."""
+    @property
+    def data(self) -> bytes:
+        """The credentials data."""
+
+def encode_hla_unicode_string(text: str) -> bytes:
+    """Encodes text as an `HLAunicodeString`."""
+
+def decode_hla_unicode_string(encoded: BytesLike) -> str:
+    """Decodes an `HLAunicodeString`. Raises `CouldNotDecode` on malformed input."""
+
+@final
+class FomCodec:
+    """Encodes and decodes values of the data types of a FOM, by the name of the data type.
+
+    `FomCodec()` knows the data types of the HLA standard MIM; `FomCodec([module, ...])` adds the data
+    types of FOM modules, each a path or a `FomModule`; `mim` replaces the standard MIM.
+    """
+
+    def __init__(
+        self,
+        modules: Iterable[FomModule | str | os.PathLike[str]] | FomModule | str | os.PathLike[str] | None = None,
+        *,
+        mim: FomModule | str | os.PathLike[str] | None = None,
+    ) -> None: ...
+    def encode(self, data_type: str, value: Any) -> bytes:
+        """Encodes `value` as the data type called `data_type`.
+
+        Raises `KeyError` for an unknown data type and `CouldNotEncode` for a value that does not fit.
+        """
+    def decode(self, data_type: str, data: BytesLike) -> Any:
+        """Decodes `data`, which must hold exactly one value of the data type called `data_type`.
+
+        Raises `KeyError` for an unknown data type and `CouldNotDecode` for malformed data.
+        """
+    def decode_prefix(self, data_type: str, data: BytesLike) -> tuple[Any, int]:
+        """Decodes one value from the start of `data`; returns it with the number of bytes it used."""
+    def data_type_names(self) -> list[str]:
+        """Names of all data types, in alphabetical order."""
+    def has_data_type(self, data_type: str) -> bool:
+        """True if the FOM has a data type of this name."""
+    def attribute_data_type(self, object_class: str, attribute: str) -> str | None:
+        """Name of the data type of an attribute, by the names of its object class and of the attribute."""
+    def parameter_data_type(self, interaction_class: str, parameter: str) -> str | None:
+        """Name of the data type of a parameter, by the names of its interaction class and of the parameter."""
+
+@final
+class EmbeddedRti:
+    """An RTI in this process, shared by any number of RTI ambassadors.
+
+    `password` makes the RTI require `Credentials.plain_text_password(password)` at Connect (12.6).
+    `tick_period` is the period, in seconds, of the wall-clock driven work of the RTI.
+    """
+
+    def __init__(self, *, password: str | None = None, tick_period: float | None = None) -> None: ...
+    def ambassador(self) -> RtiAmbassador:
+        """A new RTI ambassador whose Connect reaches this RTI, whatever RTI address it is given."""
+    def register(self, scheme: str) -> None:
+        """Registers this RTI for an address scheme, process-wide; `RtiAmbassador()` then reaches it."""
+
+@final
+class _MockLink:
+    def __init__(self) -> None: ...
+    def ambassador(self) -> RtiAmbassador: ...
+    def take_requests(self) -> list[str]: ...
+    def push_exception(self, exception_name: str, details: str) -> None: ...
+    def push_callback(self, label: str) -> int: ...
+    def lose_connection(self, fault_description: str) -> None: ...
+    def callback_responses(self) -> list[tuple[str, str] | None]: ...
+
+def _sample_callbacks() -> list[Callback]: ...
+def _deliver_sample_callbacks(federate_ambassador: _Federate) -> list[str | None]: ...
+def _exception_names() -> list[str]: ...
+def _shutdown() -> None: ...
+
+_Federate: TypeAlias = FederateAmbassador | Callable[[Callback], object] | None
+_Configuration: TypeAlias = RtiConfiguration | str
+_Module: TypeAlias = FomModule | str | os.PathLike[str]
+
+@final
+class RtiAmbassador:
+    """The federate's access to the RTI: every federate-initiated service of clauses 4 to 10 as a method.
+
+    `RtiAmbassador()` reaches an RTI over the Federate Protocol; the RTI address of the configuration given
+    to Connect selects the transport (`tcp://host:port`, `tls://`, `ws://host:port/path`, `wss://`, or a
+    bare `host[:port]`). `EmbeddedRti().ambassador()` gives an ambassador for an RTI inside this process.
+
+    The methods may be called from several threads. They release the interpreter lock while they wait.
+    Errors are raised as subclasses of `RtiError`, one per exception of the standard.
+    """
+
+    def __init__(self) -> None: ...
+    def hla_version(self) -> str:
+        """The HLA version this API implements."""
+    def is_connected(self) -> bool:
+        """True while connected to an RTI. Also notices a fault the link has reported in the meantime."""
+    def callback_model(self) -> CallbackModel | None:
+        """The callback model chosen at Connect, or `None` when not connected."""
+    def time_kind(self) -> TimeKind:
+        """The time representation of the joined federation execution.
+
+        Raises `NotConnected` or `FederateNotExecutionMember`.
+        """
+
+    # ---- Written by hand: Connect, Disconnect, Join, Resign and callback delivery ----
+    def connect(
+        self,
+        federate_ambassador: _Federate,
+        callback_model: CallbackModel,
+        configuration: _Configuration | None = None,
+        credentials: Credentials | None = None,
+    ) -> ConfigurationResult:
+        """Connect service (4.2); wire message `ConnectRequest`, or the variant with the arguments given.
+
+        `federate_ambassador` receives the callbacks of this connection according to `callback_model`: a
+        `FederateAmbassador`, a callable taking one callback value, or `None` to ignore callbacks.
+        """
+    def connect_with_credentials(
+        self, federate_ambassador: _Federate, callback_model: CallbackModel, credentials: Credentials
+    ) -> ConfigurationResult:
+        """Connect service (4.2) with credentials; wire message `ConnectWithCredentialsRequest`."""
+    def connect_with_configuration(
+        self, federate_ambassador: _Federate, callback_model: CallbackModel, configuration: _Configuration
+    ) -> ConfigurationResult:
+        """Connect service (4.2) with a configuration; wire message `ConnectWithConfigurationRequest`."""
+    def connect_with_configuration_and_credentials(
+        self,
+        federate_ambassador: _Federate,
+        callback_model: CallbackModel,
+        configuration: _Configuration,
+        credentials: Credentials,
+    ) -> ConfigurationResult:
+        """Connect service (4.2); wire message `ConnectWithConfigurationAndCredentialsRequest`."""
+    def disconnect(self) -> None:
+        """Disconnect service (4.3); wire message `DisconnectRequest`. Does nothing when not connected."""
+    def join_federation_execution(self, federate_type: str, federation_name: str) -> JoinResult:
+        """Join Federation Execution service (4.11); wire message `JoinFederationExecutionRequest`."""
+    def join_federation_execution_with_modules(
+        self, federate_type: str, federation_name: str, additional_fom_modules: Iterable[_Module] | _Module
+    ) -> JoinResult:
+        """Join Federation Execution service (4.11); wire message `JoinFederationExecutionWithModulesRequest`."""
+    def join_federation_execution_with_name(
+        self, federate_name: str, federate_type: str, federation_name: str
+    ) -> JoinResult:
+        """Join Federation Execution service (4.11); wire message `JoinFederationExecutionWithNameRequest`."""
+    def join_federation_execution_with_name_and_modules(
+        self,
+        federate_name: str,
+        federate_type: str,
+        federation_name: str,
+        additional_fom_modules: Iterable[_Module] | _Module,
+    ) -> JoinResult:
+        """Join Federation Execution service (4.11); wire message `JoinFederationExecutionWithNameAndModulesRequest`."""
+    def resign_federation_execution(self, resign_action: ResignAction) -> None:
+        """Resign Federation Execution service (4.12); wire message `ResignFederationExecutionRequest`."""
+    def evoke_callback(self, approximate_minimum_time: float) -> bool:
+        """Evoke Callback service (10.57): delivers at most one callback on the calling thread.
+
+        Waits up to `approximate_minimum_time` seconds for one. Returns whether more callbacks are
+        pending. Has no effect in the IMMEDIATE callback model.
+        """
+    def evoke_multiple_callbacks(self, approximate_minimum_time: float, approximate_maximum_time: float) -> bool:
+        """Evoke Multiple Callbacks service (10.58): delivers callbacks on the calling thread.
+
+        Delivers for `approximate_minimum_time` seconds, then only while callbacks are immediately
+        available and `approximate_maximum_time` seconds have not passed. Returns whether more callbacks
+        are pending. Has no effect in the IMMEDIATE callback model.
+        """
+    def enable_callbacks(self) -> None:
+        """Enable Callbacks service (10.59): callbacks are delivered again (the initial condition)."""
+    def disable_callbacks(self) -> None:
+        """Disable Callbacks service (10.60): callbacks stay queued until Enable Callbacks."""
