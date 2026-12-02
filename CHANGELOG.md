@@ -6,6 +6,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
+On top of the MicroRTI Rust crates 0.5.0 (they were 0.4.1), whose changelog says more. Two changes may
+break a federate: FOM modules named by URL, and the federation saves of a `microrti` server 0.4.
+
 ### Added
 
 - `FomUrlPolicy`, `FomUrlReader` and the methods `set_fom_url_policy`, `set_fom_url_reader` and
@@ -27,9 +32,9 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
-- Depends on `microrti-client`, `microrti-encoding` and `microrti-fom` 0.5.0. The enumerations are
-  converted by their numbers in the Rust client (`to_i32`, `TryFrom<i32>`); the Python classes do not
-  change.
+- Depends on `microrti-client`, `microrti-encoding` and `microrti-fom` 0.5.0. The network tests of the CI
+  run against the `microrti` and `chat` binaries of MicroRTI v0.5.0. The enumerations are converted by
+  their numbers in the Rust client (`to_i32`, `TryFrom<i32>`); the Python classes do not change.
 - **Incompatible**: FOM modules and MIMs named by URL (`FomModule.url`). The `microrti` server 0.5 reads by
   default every `file:`, `http:` and `https:` URL a federate names, wherever it leads; it read none unless
   its operator set `fom_url_directory`. Its operator restricts it with `fom_urls = "none"` or
@@ -38,12 +43,24 @@ All notable changes to this project are documented in this file. The format is b
   (`CouldNotOpenMIM` for a MIM): write `file:///srv/fom/Fleet.xml` (`pathlib.Path.as_uri()`), or send the
   content with `FomModule.file`, which every RTI accepts. A relative `file:` URL is read only under
   `FomUrlPolicy.directory`, relative to the directory.
+- **Incompatible** (`microrti` server): the saves written by a `microrti` server 0.4 in its
+  `save_directory` cannot be restored by a server 0.5, which writes a new save format with a checksum:
+  Request Federation Restore is answered with `request_federation_restore_failed` (4.28), and the server
+  logs the reason. A save damaged after it was written is refused the same way. Nothing changes for a
+  federate otherwise; an `EmbeddedRti` keeps its saves in memory, within the process.
+- `EmbeddedRti` is the RTI of MicroRTI 0.5.0. A module named by URL is read without holding the RTI, the
+  other federates go on: at most 64 URLs, 8 MiB each and 16 MiB in all for one Create or Join Federation
+  Execution, within its time limit. A FOM module or MIM with more than 1 048 576 `<` or `=` raises
+  `ErrorReadingFOM` (`ErrorReadingMIM`) before it is parsed.
 
 ### Fixed
 
 - `evoke_callback` and `evoke_multiple_callbacks` given a number of seconds too large to be added to the
   current instant (`1.8e19`) raised `PanicException`; they wait without end, until a callback comes (or
   Ctrl-C).
+- Create Federation Execution with a MIM and a FOM module that both cannot be read raises
+  `CouldNotOpenMIM`, which IEEE 1516.1-2025 4.5.5 ranks above `CouldNotOpenFOM`; it raised
+  `CouldNotOpenFOM`.
 
 ## [0.2.1] - 2026-12-02
 

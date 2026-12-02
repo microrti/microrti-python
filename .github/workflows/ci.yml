@@ -16,7 +16,7 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   # The revision of MicroRTI whose `microrti` and `chat` binaries the network tests run against.
-  MICRORTI_REF: v0.4.1
+  MICRORTI_REF: v0.5.0
 
 jobs:
   checks:
