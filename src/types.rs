@@ -40,7 +40,15 @@ impl FomModule {
         Ok(Self(client::FomModule::compressed(bytes_like(archive)?)))
     }
 
-    /// A module the RTI fetches from a URL.
+    /// A module the RTI reads from a URL, on its own host; the designator of the module is the URL as
+    /// given.
+    ///
+    /// The `microrti` server and `EmbeddedRti` read `file:` URLs (a file of the host of the RTI,
+    /// `file:///srv/fom/Fleet.xml`), and `http:` and `https:` URLs (downloaded by the RTI), unless their
+    /// operator restricts it (`fom_urls = "none"` or `fom_url_directory` for the server,
+    /// `EmbeddedRti.set_fom_url_policy`). A path without a scheme is not a URL and is refused with
+    /// `CouldNotOpenFOM` (`CouldNotOpenMIM` for a MIM). Another RTI may read other URLs, or none.
+    /// `FomModule.file` sends the content of a local file instead, which every RTI accepts.
     #[staticmethod]
     fn url(url: String) -> Self {
         Self(client::FomModule::url(url))

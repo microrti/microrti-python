@@ -319,33 +319,56 @@ def test_the_configuration_result_tells_what_the_federate_side_did(start_rti: Ca
     assert "line 1: TLS_TRUST_ANCHOR: unknown setting" in misspelled.message
 
 
-def test_the_server_reads_a_module_named_by_url_only_from_its_directory(
+def test_the_server_reads_modules_named_by_url_unless_its_operator_restricts_it(
     start_rti: Callable[..., Rti], tmp_path: Path
 ) -> None:
-    modules = tmp_path / "modules"
-    modules.mkdir()
-    shutil.copy(FOM, modules / "Fleet.xml")
-    # By default the server reads no module on its host: a URL is refused, a file is sent by content.
-    closed = start_rti("tcp")
-    ambassador = RtiAmbassador()
-    ambassador.connect_with_configuration(None, CallbackModel.EVOKED, closed.addresses["tcp"])
-    with pytest.raises(microrti.CouldNotOpenFOM):
-        ambassador.create_federation_execution("ByUrl", FomModule.url((modules / "Fleet.xml").as_uri()))
-    ambassador.create_federation_execution("ByContent", FomModule.file(modules / "Fleet.xml"))
-    ambassador.disconnect()
-    # With a directory of modules, a designator relative to it is read, and the federation has its classes.
-    open_rti = start_rti("tcp", options=("--fom-url-directory", str(modules)))
-    ambassador = RtiAmbassador()
-    ambassador.connect_with_configuration(None, CallbackModel.EVOKED, open_rti.addresses["tcp"])
-    ambassador.create_federation_execution("ByUrl", FomModule.url("Fleet.xml"))
-    ambassador.join_federation_execution_with_name("reader", "Reader", "ByUrl")
-    assert (
-        ambassador.get_object_class_name(ambassador.get_object_class_handle("Vehicle"))
-        == "HLAobjectRoot.Vehicle"
-    )
-    ambassador.resign_federation_execution(ResignAction.NO_ACTION)
-    ambassador.destroy_federation_execution("ByUrl")
-    ambassador.disconnect()
+    modules, outside = tmp_path / "modules", tmp_path / "outside"
+    for directory in (modules, outside):
+        directory.mkdir()
+        shutil.copy(FOM, directory / "Fleet.xml")
+    inside_url, outside_url = (modules / "Fleet.xml").as_uri(), (outside / "Fleet.xml").as_uri()
+
+    def classes_of(rti: Rti, module: FomModule) -> str:
+        """Creates a federation execution from `module` and returns the name of its class `Vehicle`."""
+        ambassador = RtiAmbassador()
+        ambassador.connect_with_configuration(None, CallbackModel.EVOKED, rti.addresses["tcp"])
+        ambassador.create_federation_execution("ByUrl", module)
+        ambassador.join_federation_execution_with_name("reader", "Reader", "ByUrl")
+        name = ambassador.get_object_class_name(ambassador.get_object_class_handle("Vehicle"))
+        ambassador.resign_federation_execution(ResignAction.NO_ACTION)
+        ambassador.destroy_federation_execution("ByUrl")
+        ambassador.disconnect()
+        return name
+
+    def refused(rti: Rti, module: FomModule) -> None:
+        """The module is not read, as a FOM module nor as a MIM, and no federation execution is created."""
+        ambassador = RtiAmbassador()
+        ambassador.connect_with_configuration(None, CallbackModel.EVOKED, rti.addresses["tcp"])
+        with pytest.raises(microrti.CouldNotOpenFOM):
+            ambassador.create_federation_execution("ByUrl", module)
+        with pytest.raises(microrti.CouldNotOpenMIM):
+            ambassador.create_federation_execution_with_mim("ByUrl", [FomModule.file(FOM)], module)
+        with pytest.raises(microrti.FederationExecutionDoesNotExist):
+            ambassador.destroy_federation_execution("ByUrl")
+        ambassador.disconnect()
+
+    # By default the server reads every file: URL, wherever it leads; a path without a scheme is not a
+    # URL, and without a directory a file: URL names an absolute path.
+    default = start_rti("tcp")
+    assert classes_of(default, FomModule.url(outside_url)) == "HLAobjectRoot.Vehicle"
+    refused(default, FomModule.url(str(outside / "Fleet.xml")))
+    refused(default, FomModule.url("file:Fleet.xml"))
+    # `--fom-urls none`: no URL is read; a module sent by content is not concerned.
+    closed = start_rti("tcp", options=("--fom-urls", "none"))
+    refused(closed, FomModule.url(outside_url))
+    assert classes_of(closed, FomModule.file(outside / "Fleet.xml")) == "HLAobjectRoot.Vehicle"
+    # `--fom-url-directory`: the files inside the directory only, a relative file: URL relative to it.
+    confined = start_rti("tcp", options=("--fom-url-directory", str(modules)))
+    assert classes_of(confined, FomModule.url("file:Fleet.xml")) == "HLAobjectRoot.Vehicle"
+    assert classes_of(confined, FomModule.url(inside_url)) == "HLAobjectRoot.Vehicle"
+    refused(confined, FomModule.url(outside_url))
+    refused(confined, FomModule.url("file:../outside/Fleet.xml"))
+    refused(confined, FomModule.url("Fleet.xml"))
 
 
 def test_password_over_the_network(start_rti: Callable[..., Rti]) -> None:

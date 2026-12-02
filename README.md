@@ -187,11 +187,36 @@ its clause in the standard. Arguments and results:
 | user-supplied tag | `bytes`; may be left out when it is the last argument |
 | logical time | `HLAinteger64Time`, `HLAfloat64Time`, `HLAinteger64Interval`, `HLAfloat64Interval`; a plain `int` or `float` is accepted in arguments and takes the representation of the joined federation execution |
 | enumerations | `enum.Enum` classes: `ResignAction.DELETE_OBJECTS`, `OrderType.TIMESTAMP`... |
-| FOM modules | `FomModule.file(path)`, `.content(name, text)`, `.compressed(zip)`, `.url(url)`; a path alone means a file, whose content is sent; the `microrti` server reads a `.url` only from its `fom_url_directory` |
+| FOM modules | `FomModule.file(path)`, `.content(name, text)`, `.compressed(zip)`, `.url(url)`; a path alone means a file, whose content is sent; a `.url` is read by the RTI on its own host (see [below](#fom-modules-named-by-url)) |
 | optional results | `None` when the RTI has no value (`query_galt`, the retraction handle of a sent message) |
 | exceptions | one class per exception of the standard (`microrti.ObjectInstanceNotKnown`...), all subclasses of `microrti.RtiError`; `str(error)` is the detail message |
 
 An argument of the wrong type is a `TypeError` that names the argument.
+
+### FOM modules named by URL
+
+`FomModule.url(url)` sends the URL alone: the RTI reads the module on its own host, and the URL is the
+designator of the module. The `microrti` server and `EmbeddedRti` read `file:` URLs
+(`file:///srv/fom/Fleet.xml`; `pathlib.Path.as_uri()` writes one) and download `http:` and `https:` URLs,
+unless their operator restricts it. A path without a scheme is not a URL: it raises `CouldNotOpenFOM`
+(`CouldNotOpenMIM` for a MIM). Another RTI may read other URLs, or none: prefer sending the content
+(`FomModule.file`, a plain path, `FomModule.content`), which every RTI accepts.
+
+Reading every URL suits an RTI that only trusted federates reach: any federate that reaches it can have
+it read the files its process may read and request any address its host reaches. The operator of a
+`microrti` server restricts it with `fom_urls = "none"` or `fom_url_directory` (see its documentation);
+an `EmbeddedRti` with the names of the Rust library:
+
+```py
+from microrti import EmbeddedRti, FomUrlPolicy, FomUrlReader
+
+embedded = EmbeddedRti()
+embedded.set_fom_url_policy(FomUrlPolicy.refused())  # no URL: every one raises CouldNotOpenFOM
+# file: URLs of the files inside one directory only, `file:Fleet.xml` relative to it; no http: or https:
+embedded.set_fom_url_policy(FomUrlPolicy.directory("/srv/fom"))
+# every URL again, within 5 seconds for all the modules of one Create or Join (30 by default)
+embedded.set_fom_url_reader(FomUrlReader(FomUrlPolicy.unrestricted()).with_timeout(5))
+```
 
 ## Callbacks
 

@@ -1,6 +1,7 @@
 """Type stubs of the native module `microrti._native`. Import from `microrti`, not from here."""
 
 import os
+import pathlib
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, ClassVar, Self, TypeAlias, final
 
@@ -229,10 +230,14 @@ class FomModule:
         """A module compressed as a ZIP archive."""
     @staticmethod
     def url(url: str) -> FomModule:
-        """A module the RTI fetches from a URL, on its own host.
+        """A module the RTI reads from a URL, on its own host; the designator of the module is the URL as given.
 
-        The `microrti` server refuses it unless its operator offers a directory of modules
-        (`fom_url_directory`); `FomModule.file` sends the content of a local file instead.
+        The `microrti` server and `EmbeddedRti` read `file:` URLs (a file of the host of the RTI,
+        `file:///srv/fom/Fleet.xml`), and `http:` and `https:` URLs (downloaded by the RTI), unless their
+        operator restricts it (`fom_urls = "none"` or `fom_url_directory` for the server,
+        `EmbeddedRti.set_fom_url_policy`). A path without a scheme is not a URL and is refused with
+        `CouldNotOpenFOM` (`CouldNotOpenMIM` for a MIM). Another RTI may read other URLs, or none.
+        `FomModule.file` sends the content of a local file instead, which every RTI accepts.
         """
 
 @final
@@ -315,11 +320,67 @@ class FomCodec:
         """Name of the data type of a parameter, by the names of its interaction class and of the parameter."""
 
 @final
+class FomUrlPolicy:
+    """Which FOM modules and MIMs named by URL (`FomModule.url`) an `EmbeddedRti` reads.
+
+    `unrestricted()`, the default: every `file:` URL of an absolute path and every `http:` and `https:`
+    URL. `refused()`: none (`CouldNotOpenFOM`, `CouldNotOpenMIM`). `directory(path)`: only the regular
+    files inside one directory, named by `file:` URLs, a relative one (`file:Fleet.xml`) relative to it.
+    """
+
+    @staticmethod
+    def unrestricted() -> FomUrlPolicy:
+        """Every `file:`, `http:` and `https:` URL is read: the default."""
+    @staticmethod
+    def refused() -> FomUrlPolicy:
+        """No URL is read."""
+    @staticmethod
+    def directory(directory: str | os.PathLike[str]) -> FomUrlPolicy:
+        """Only the regular files inside `directory`, named by `file:` URLs, are read.
+
+        Raises `OSError` when the directory does not exist or is not a directory.
+        """
+    def is_unrestricted(self) -> bool:
+        """True for `FomUrlPolicy.unrestricted()`."""
+    def is_refused(self) -> bool:
+        """True for `FomUrlPolicy.refused()`."""
+    def directory_path(self) -> pathlib.Path | None:
+        """The directory of `FomUrlPolicy.directory`, every symbolic link resolved; `None` otherwise."""
+    def __eq__(self, other: object) -> bool: ...
+
+@final
+class FomUrlReader:
+    """How an `EmbeddedRti` reads the FOM modules and MIMs named by URL: a policy and a time limit.
+
+    `FomUrlReader()` has the policy `FomUrlPolicy.unrestricted()` and the time limit `DEFAULT_TIMEOUT`.
+    """
+
+    DEFAULT_TIMEOUT: ClassVar[float]
+    """The time limit of a reader by default, in seconds."""
+    MAX_TIMEOUT: ClassVar[float]
+    """The longest time limit a reader accepts, in seconds."""
+
+    def __init__(self, policy: FomUrlPolicy | None = None) -> None: ...
+    def with_policy(self, policy: FomUrlPolicy) -> FomUrlReader:
+        """The same reader with another policy."""
+    def with_timeout(self, timeout: float) -> FomUrlReader:
+        """The same reader with another time limit, in seconds, for all the modules of one invocation.
+
+        A limit under a millisecond is taken as one millisecond, one beyond `MAX_TIMEOUT` as that.
+        """
+    def policy(self) -> FomUrlPolicy:
+        """The policy of the reader."""
+    def timeout(self) -> float:
+        """The time limit of the reader, in seconds."""
+
+@final
 class EmbeddedRti:
     """An RTI in this process, shared by any number of RTI ambassadors.
 
     `password` makes the RTI require `Credentials.plain_text_password(password)` at Connect (12.6).
-    `tick_period` is the period, in seconds, of the wall-clock driven work of the RTI.
+    `tick_period` is the period, in seconds, of the wall-clock driven work of the RTI. The FOM modules
+    named by URL are read as the `microrti` server reads them: every `file:`, `http:` and `https:` URL
+    unless `set_fom_url_policy` restricts it.
     """
 
     def __init__(self, *, password: str | None = None, tick_period: float | None = None) -> None: ...
@@ -327,6 +388,12 @@ class EmbeddedRti:
         """A new RTI ambassador whose Connect reaches this RTI, whatever RTI address it is given."""
     def register(self, scheme: str) -> None:
         """Registers this RTI for an address scheme, process-wide; `RtiAmbassador()` then reaches it."""
+    def set_fom_url_policy(self, policy: FomUrlPolicy) -> None:
+        """Sets which FOM modules and MIMs named by URL the RTI reads, for the invocations to come."""
+    def set_fom_url_reader(self, reader: FomUrlReader) -> None:
+        """Replaces the reader of the FOM modules and MIMs named by URL, for the invocations to come."""
+    def fom_url_reader(self) -> FomUrlReader:
+        """The reader of the FOM modules and MIMs named by URL."""
 
 @final
 class _MockLink:

@@ -6,6 +6,25 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- `FomUrlPolicy`, `FomUrlReader` and the methods `set_fom_url_policy`, `set_fom_url_reader` and
+  `fom_url_reader` of `EmbeddedRti`, with the names of the Rust library: which FOM modules and MIMs named
+  by URL an `EmbeddedRti` reads (`FomUrlPolicy.unrestricted()`, the default, `.refused()`,
+  `.directory(path)`) and the time limit for all the modules of one Create or Join Federation Execution
+  (`FomUrlReader().with_timeout(seconds)`, 30 seconds by default).
+
+### Changed
+
+- **Incompatible**: FOM modules and MIMs named by URL (`FomModule.url`). The `microrti` server 0.5 reads by
+  default every `file:`, `http:` and `https:` URL a federate names, wherever it leads; it read none unless
+  its operator set `fom_url_directory`. Its operator restricts it with `fom_urls = "none"` or
+  `fom_url_directory`. `EmbeddedRti` reads the same URLs, `http:` and `https:` included, and now refuses a
+  designator without a scheme (`Fleet.xml`, `/srv/fom/Fleet.xml`) with `CouldNotOpenFOM`
+  (`CouldNotOpenMIM` for a MIM): write `file:///srv/fom/Fleet.xml` (`pathlib.Path.as_uri()`), or send the
+  content with `FomModule.file`, which every RTI accepts. A relative `file:` URL is read only under
+  `FomUrlPolicy.directory`, relative to the directory.
+
 ## [0.2.1] - 2026-12-02
 
 On top of the MicroRTI Rust crates 0.4.1 (they were 0.3.0). The Python API is the same; what changes
