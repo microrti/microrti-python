@@ -357,7 +357,11 @@ class FomModule:
         """A module compressed as a ZIP archive."""
     @staticmethod
     def url(url: str) -> FomModule:
-        """A module the RTI fetches from a URL."""
+        """A module the RTI fetches from a URL, on its own host.
+
+        The `microrti` server refuses it unless its operator offers a directory of modules
+        (`fom_url_directory`); `FomModule.file` sends the content of a local file instead.
+        """
 
 @final
 class RtiConfiguration:

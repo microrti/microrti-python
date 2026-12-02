@@ -20,16 +20,16 @@ encoding of IEEE Std 1516.2-2025. It is a thin layer over the Rust client of
 ## Installation
 
 MicroRTI for Python needs Python 3.11 or newer. It is not published on PyPI: install it from the
-[release v0.2.0](https://github.com/microrti/microrti-python/releases/tag/v0.2.0) on GitHub.
+[release v0.2.1](https://github.com/microrti/microrti-python/releases/tag/v0.2.1) on GitHub.
 
 On Linux, x86_64 or aarch64, install the wheel of your C library. One wheel serves every Python version
 from 3.11 on (it uses the stable ABI).
 
 ```sh
 # glibc 2.28 or newer: Debian 10, Ubuntu 20.04, RHEL 8 and later
-pip install "https://github.com/microrti/microrti-python/releases/download/v0.2.0/microrti-0.2.0-cp311-abi3-manylinux_2_28_$(uname -m).whl"
+pip install "https://github.com/microrti/microrti-python/releases/download/v0.2.1/microrti-0.2.1-cp311-abi3-manylinux_2_28_$(uname -m).whl"
 # musl 1.2 or newer: Alpine 3.13 and later
-pip install "https://github.com/microrti/microrti-python/releases/download/v0.2.0/microrti-0.2.0-cp311-abi3-musllinux_1_2_$(uname -m).whl"
+pip install "https://github.com/microrti/microrti-python/releases/download/v0.2.1/microrti-0.2.1-cp311-abi3-musllinux_1_2_$(uname -m).whl"
 ```
 
 Elsewhere, pip builds it from the source distribution of the release. That needs a Rust toolchain, 1.88
@@ -37,7 +37,7 @@ or newer (see [rustup.rs](https://rustup.rs)), and takes a few minutes. It is te
 Windows.
 
 ```sh
-pip install https://github.com/microrti/microrti-python/releases/download/v0.2.0/microrti-0.2.0.tar.gz
+pip install https://github.com/microrti/microrti-python/releases/download/v0.2.1/microrti-0.2.1.tar.gz
 ```
 
 The release lists the SHA-256 of every file in `SHA256SUMS`. To build from a clone of this repository,
@@ -187,7 +187,7 @@ its clause in the standard. Arguments and results:
 | user-supplied tag | `bytes`; may be left out when it is the last argument |
 | logical time | `HLAinteger64Time`, `HLAfloat64Time`, `HLAinteger64Interval`, `HLAfloat64Interval`; a plain `int` or `float` is accepted in arguments and takes the representation of the joined federation execution |
 | enumerations | `enum.Enum` classes: `ResignAction.DELETE_OBJECTS`, `OrderType.TIMESTAMP`... |
-| FOM modules | `FomModule.file(path)`, `.content(name, text)`, `.compressed(zip)`, `.url(url)`; a path alone means a file |
+| FOM modules | `FomModule.file(path)`, `.content(name, text)`, `.compressed(zip)`, `.url(url)`; a path alone means a file, whose content is sent; the `microrti` server reads a `.url` only from its `fom_url_directory` |
 | optional results | `None` when the RTI has no value (`query_galt`, the retraction handle of a sent message) |
 | exceptions | one class per exception of the standard (`microrti.ObjectInstanceNotKnown`...), all subclasses of `microrti.RtiError`; `str(error)` is the detail message |
 

@@ -6,6 +6,39 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-02
+
+On top of the MicroRTI Rust crates 0.4.1 (they were 0.3.0). The Python API is the same; what changes
+comes from the crates, whose changelog says more.
+
+### Changed
+
+- Depends on `microrti-client`, `microrti-encoding` and `microrti-fom` 0.4.1. The network tests of the CI
+  run against the `microrti` and `chat` binaries of MicroRTI v0.4.1.
+- The `microrti` server, from 0.4.0 on, no longer reads a FOM module or MIM named by URL or path on its
+  host unless its operator sets `fom_url_directory`: `FomModule.url` then raises `CouldNotOpenFOM` (or
+  `CouldNotOpenMIM`). `FomModule.file` and a plain path send the content of a local file and are not
+  affected. An `EmbeddedRti` still reads every URL it is given.
+
+### Fixed
+
+- A service invoked while not connected raises `NotConnected` without reading its FOM module or MIM files
+  (a file that could not be read raised `CouldNotOpenFOM` or `CouldNotOpenMIM` first), and Join
+  Federation Execution invoked from a callback raises `CallNotAllowedFromWithinCallback` before reading
+  them (IEEE 1516.1-2025, 1.6, 4.11, 12.8).
+- Over the network, a call made at the very moment the session ends now always returns, with the reason
+  the session ended; it could wait for ever.
+- Connect over the network fails when the RTI grants the session with an invalid sequence number in the
+  header of `CTRL_NEW_SESSION_STATUS` (IEEE 1516.1-2025, 12.13.4.6); it was accepted.
+- `EmbeddedRti` is the RTI of MicroRTI 0.4.1: a pending Enable Time Regulation is honoured as soon as the
+  time-constrained federate that held it back invokes Disable Time Constrained (8.2); an update due when
+  its time-regulating sender resigns is delivered before Initiate Federate Save (4.19); a FOM module named
+  by a path to a named pipe or a device raises `ErrorReadingFOM` instead of blocking the RTI; a damaged
+  save whose FDD differs from the one of the federation execution is not restored; with Delay
+  Subscription Evaluation enabled, the MOM interactions and updates are evaluated when they are
+  delivered (8.1.8); a federate that becomes time-regulating after a time-constrained federate was
+  instructed to save at a time cannot send it anything up to that time (4.19).
+
 ## [0.2.0] - 2026-12-01
 
 On top of the MicroRTI Rust crates 0.3.0 (they were 0.1.1). The Python API is the same; what changes

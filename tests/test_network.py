@@ -26,6 +26,7 @@ from microrti import (
     CallbackModel,
     ConfigurationResult,
     Credentials,
+    FomModule,
     ResignAction,
     RtiAmbassador,
     RtiConfiguration,
@@ -316,6 +317,35 @@ def test_the_configuration_result_tells_what_the_federate_side_did(start_rti: Ca
     misspelled = connect_with(address, "TLS_TRUST_ANCHOR=/etc/rti/ca.pem")
     assert misspelled.additional_settings_result_code is AdditionalSettingsResultCode.SETTINGS_FAILED_TO_PARSE
     assert "line 1: TLS_TRUST_ANCHOR: unknown setting" in misspelled.message
+
+
+def test_the_server_reads_a_module_named_by_url_only_from_its_directory(
+    start_rti: Callable[..., Rti], tmp_path: Path
+) -> None:
+    modules = tmp_path / "modules"
+    modules.mkdir()
+    shutil.copy(FOM, modules / "Fleet.xml")
+    # By default the server reads no module on its host: a URL is refused, a file is sent by content.
+    closed = start_rti("tcp")
+    ambassador = RtiAmbassador()
+    ambassador.connect_with_configuration(None, CallbackModel.EVOKED, closed.addresses["tcp"])
+    with pytest.raises(microrti.CouldNotOpenFOM):
+        ambassador.create_federation_execution("ByUrl", FomModule.url((modules / "Fleet.xml").as_uri()))
+    ambassador.create_federation_execution("ByContent", FomModule.file(modules / "Fleet.xml"))
+    ambassador.disconnect()
+    # With a directory of modules, a designator relative to it is read, and the federation has its classes.
+    open_rti = start_rti("tcp", options=("--fom-url-directory", str(modules)))
+    ambassador = RtiAmbassador()
+    ambassador.connect_with_configuration(None, CallbackModel.EVOKED, open_rti.addresses["tcp"])
+    ambassador.create_federation_execution("ByUrl", FomModule.url("Fleet.xml"))
+    ambassador.join_federation_execution_with_name("reader", "Reader", "ByUrl")
+    assert (
+        ambassador.get_object_class_name(ambassador.get_object_class_handle("Vehicle"))
+        == "HLAobjectRoot.Vehicle"
+    )
+    ambassador.resign_federation_execution(ResignAction.NO_ACTION)
+    ambassador.destroy_federation_execution("ByUrl")
+    ambassador.disconnect()
 
 
 def test_password_over_the_network(start_rti: Callable[..., Rti]) -> None:
