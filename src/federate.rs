@@ -4,7 +4,6 @@
 //! interpreter, builds the callback value and calls the Python target. A Python exception becomes the
 //! `FederateInternalError` the Rust client reports to the RTI; nothing here panics.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -26,18 +25,12 @@ pub struct Slot {
     /// An exception that is no `Exception` (`KeyboardInterrupt`, `SystemExit`) raised by a callback, to
     /// be raised again by the Evoke Callback invocation that delivered it.
     interrupt: Mutex<Option<PyErr>>,
-    /// Number of callbacks handed to this slot so far.
-    delivered: AtomicU64,
 }
 
 impl Slot {
     /// A slot for the given target.
     pub fn new(target: Option<Py<PyAny>>) -> Arc<Self> {
-        Arc::new(Slot {
-            target: Mutex::new(target),
-            interrupt: Mutex::new(None),
-            delivered: AtomicU64::new(0),
-        })
+        Arc::new(Slot { target: Mutex::new(target), interrupt: Mutex::new(None) })
     }
 
     fn target(&self, py: Python<'_>) -> Option<Py<PyAny>> {
@@ -58,11 +51,6 @@ impl Slot {
             visit.call(target)?;
         }
         Ok(())
-    }
-
-    /// Number of callbacks delivered so far.
-    pub fn delivered(&self) -> u64 {
-        self.delivered.load(Ordering::SeqCst)
     }
 
     /// Takes the pending `KeyboardInterrupt` or `SystemExit`, if a callback raised one.
@@ -144,7 +132,6 @@ fn log_failure(py: Python<'_>, name: &str, error: &PyErr) {
 
 impl FederateAmbassador for PyFederate {
     fn handle_callback(&mut self, callback: Callback) -> CallbackResult {
-        self.slot.delivered.fetch_add(1, Ordering::SeqCst);
         let shutting_down = || FederateInternalError::new("the Python interpreter is shutting down");
         let Some(_pass) = Pass::enter() else {
             return Err(shutting_down());

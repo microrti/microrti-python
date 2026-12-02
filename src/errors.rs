@@ -72,6 +72,24 @@ pub fn is_kind(py: Python<'_>, error: &PyErr, kind: ExceptionKind) -> bool {
         .is_some_and(|class| error.is_instance(py, class.bind(py)))
 }
 
+/// True for the exception of a service given up at the call timeout of its RTI ambassador (see
+/// `RtiAmbassador.with_call_timeout`): an `RTIinternalError` whose message says so. An extension of the
+/// library. The test reads the message: an `RTIinternalError` the RTI itself raised with that text would
+/// pass it.
+#[pyfunction]
+pub fn is_call_timeout(error: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let py = error.py();
+    let kind = ExceptionKind::RTIinternalError;
+    let Some(class) = CLASSES.get(py).and_then(|classes| classes.get(kind.name())) else {
+        return Ok(false);
+    };
+    if !error.is_instance(class.bind(py))? {
+        return Ok(false);
+    }
+    let message = error.str()?.to_string();
+    Ok(microrti_client::is_call_timeout(&RtiError::new(kind, message)))
+}
+
 /// Names of the exceptions, in the order of `ExceptionKind::ALL` (used by the completeness test).
 #[pyfunction]
 pub fn _exception_names() -> Vec<&'static str> {

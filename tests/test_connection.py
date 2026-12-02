@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 
 import microrti
@@ -17,9 +18,10 @@ from microrti import (
     RtiAmbassador,
     RtiConfiguration,
     TimeKind,
+    _native,
 )
 
-from .conftest import FOM, Federation
+from .conftest import FOM, WAIT, Federation
 
 
 def test_connect_and_disconnect(embedded: EmbeddedRti) -> None:
@@ -175,3 +177,99 @@ def test_wrong_argument_types_are_type_errors(embedded: EmbeddedRti) -> None:
     with pytest.raises(TypeError, match="resign_action"):
         rti.resign_federation_execution(1)  # type: ignore[arg-type]
     rti.disconnect()
+
+
+# ---- Extensions of the library: close, the with block, the call timeout ----
+
+
+def test_close_ends_the_connection_and_the_rti_resigns_the_federate(federation: Federation) -> None:
+    leaving = federation.join("leaving")
+    staying = federation.join("staying")
+    staying.rti.resign_federation_execution(ResignAction.NO_ACTION)
+    with pytest.raises(microrti.FederatesCurrentlyJoined):
+        staying.rti.destroy_federation_execution(federation.name)
+    leaving.rti.close()
+    assert not leaving.rti.is_connected()
+    with pytest.raises(microrti.NotConnected):
+        leaving.rti.list_federation_executions()
+    # The RTI resigned the federate whose connection ended: the federation execution has no member left.
+    staying.rti.destroy_federation_execution(federation.name)
+    # Nothing was lost: no Connection Lost for the federate that closed.
+    leaving.settle()
+    assert leaving.recorder.of(microrti.callbacks.ConnectionLost) == []
+    # A second close, and one without a connection, do nothing; the ambassador may connect again.
+    leaving.rti.close()
+    leaving.rti.connect(None, CallbackModel.EVOKED)
+    assert leaving.rti.is_connected()
+    leaving.rti.close()
+    embedded = federation.embedded.ambassador()
+    embedded.close()
+    assert not embedded.is_connected()
+
+
+def test_a_with_block_closes_the_ambassador(federation: Federation) -> None:
+    staying = federation.join("staying")
+    with federation.embedded.ambassador() as rti:
+        rti.connect(None, CallbackModel.EVOKED)
+        rti.join_federation_execution_with_name("inside", "test", federation.name)
+        assert rti.get_federate_handle("inside")
+    assert not rti.is_connected()
+    with pytest.raises(ValueError, match="raised in the block"), federation.embedded.ambassador() as other:
+        other.connect(None, CallbackModel.EVOKED)
+        raise ValueError("raised in the block")
+    assert not other.is_connected()
+    # Both federates were resigned by the RTI when their connections ended.
+    staying.rti.resign_federation_execution(ResignAction.NO_ACTION)
+    staying.rti.destroy_federation_execution(federation.name)
+
+
+def test_a_handle_with_a_call_timeout_gives_up_waiting() -> None:
+    link = _native._MockLink()
+    rti = link.ambassador()
+    rti.connect(None, CallbackModel.EVOKED)
+    assert rti.call_timeout() is None
+    bounded = rti.with_call_timeout(0.05)
+    assert bounded.call_timeout() == 0.05 and rti.call_timeout() is None
+    assert bounded.with_call_timeout(None).call_timeout() is None
+    assert bounded.with_call_timeout(2).call_timeout() == 2.0
+    link.take_requests()
+    link.push_no_reply()
+    started = time.monotonic()
+    with pytest.raises(microrti.RTIinternalError) as raised:
+        bounded.list_federation_executions()
+    assert time.monotonic() - started < WAIT
+    assert microrti.is_call_timeout(raised.value)
+    # The request was sent; the connection stays and the next invocation has its own response.
+    assert link.take_requests() == ["ListFederationExecutionsRequest"]
+    bounded.list_federation_executions()
+    assert rti.is_connected() and bounded.is_connected()
+    # Other exceptions are not timeouts.
+    link.push_exception("RTIinternalError", "the RTI failed")
+    with pytest.raises(microrti.RTIinternalError) as other:
+        bounded.list_federation_executions()
+    assert not microrti.is_call_timeout(other.value)
+    assert not microrti.is_call_timeout(ValueError("no response from the RTI within the call timeout"))
+    with pytest.raises(ValueError, match="timeout"):
+        rti.with_call_timeout(-1.0)
+    with pytest.raises(TypeError, match="timeout"):
+        rti.with_call_timeout("soon")  # type: ignore[arg-type]
+    # Both handles are the same ambassador: Disconnect through one ends the connection of the other.
+    bounded.disconnect()
+    assert not rti.is_connected()
+
+
+def test_a_handle_with_a_call_timeout_is_the_same_federate(federation: Federation) -> None:
+    federate = federation.join("bounded")
+    bounded = federate.rti.with_call_timeout(WAIT)
+    assert bounded.get_federate_handle("bounded") == federate.handle
+    hail = bounded.get_interaction_class_handle("Hail")
+    bounded.subscribe_interaction_class(hail)
+    sender = federation.join("sender")
+    sender.rti.publish_interaction_class(hail)
+    sender.rti.send_interaction(hail, {})
+    # The callbacks go to the federate ambassador given at Connect, whichever handle evokes them.
+    assert bounded.evoke_callback_counted(WAIT) == (1, False)
+    assert len(federate.recorder.of(microrti.callbacks.ReceiveInteraction)) == 1
+    bounded.resign_federation_execution(ResignAction.NO_ACTION)
+    with pytest.raises(microrti.FederateNotExecutionMember):
+        federate.rti.resign_federation_execution(ResignAction.NO_ACTION)

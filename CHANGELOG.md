@@ -13,9 +13,23 @@ All notable changes to this project are documented in this file. The format is b
   by URL an `EmbeddedRti` reads (`FomUrlPolicy.unrestricted()`, the default, `.refused()`,
   `.directory(path)`) and the time limit for all the modules of one Create or Join Federation Execution
   (`FomUrlReader().with_timeout(seconds)`, 30 seconds by default).
+- `RtiAmbassador.close()`, and the `with` block that invokes it at its end: the connection ends without
+  Disconnect, whatever the state of the federate; a federate still joined is resigned by the RTI with its
+  automatic resign directive, as a lost federate (IEEE 1516.1-2025, 4.1.6). It never fails, does nothing
+  when not connected and, unlike Disconnect, may be invoked inside a callback. An extension of MicroRTI.
+- `RtiAmbassador.with_call_timeout(seconds)`, another handle of the same ambassador whose services wait at
+  most that long for the RTI, then raise `RTIinternalError`, recognized by the new function
+  `microrti.is_call_timeout`; `call_timeout()` reads the limit. The RTI may still carry out a service
+  given up. An extension of MicroRTI.
+- `RtiAmbassador.evoke_callback_counted` and `evoke_multiple_callbacks_counted`, Evoke Callback and Evoke
+  Multiple Callbacks (10.57, 10.58) that return an `EvokeOutcome`: the number of callbacks delivered and
+  the pending callback indicator. An extension of MicroRTI.
 
 ### Changed
 
+- Depends on `microrti-client`, `microrti-encoding` and `microrti-fom` 0.5.0. The enumerations are
+  converted by their numbers in the Rust client (`to_i32`, `TryFrom<i32>`); the Python classes do not
+  change.
 - **Incompatible**: FOM modules and MIMs named by URL (`FomModule.url`). The `microrti` server 0.5 reads by
   default every `file:`, `http:` and `https:` URL a federate names, wherever it leads; it read none unless
   its operator set `fom_url_directory`. Its operator restricts it with `fom_urls = "none"` or
@@ -24,6 +38,12 @@ All notable changes to this project are documented in this file. The format is b
   (`CouldNotOpenMIM` for a MIM): write `file:///srv/fom/Fleet.xml` (`pathlib.Path.as_uri()`), or send the
   content with `FomModule.file`, which every RTI accepts. A relative `file:` URL is read only under
   `FomUrlPolicy.directory`, relative to the directory.
+
+### Fixed
+
+- `evoke_callback` and `evoke_multiple_callbacks` given a number of seconds too large to be added to the
+  current instant (`1.8e19`) raised `PanicException`; they wait without end, until a callback comes (or
+  Ctrl-C).
 
 ## [0.2.1] - 2026-12-02
 

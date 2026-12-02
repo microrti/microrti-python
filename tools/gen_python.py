@@ -463,17 +463,15 @@ def gen_callbacks_rs(callbacks):
 def gen_enums_rs(enums):
     out = [RUST_HEADER]
     out.append("//! The generated conversions between the enumerations of the Rust client and the `enum.Enum` classes")
-    out.append("//! of `microrti._enums`. The numbers are the ones of `datatypes.proto`.")
+    out.append("//! of `microrti._enums`, one per enumeration of `datatypes.proto`. The Rust client gives the numbers")
+    out.append("//! (`to_i32`, `TryFrom<i32>`); `round_trip` checks them against the Python classes.")
     out.append("")
     out.append("use crate::convert::python_enum;")
-    for name, members in enums.items():
-        out.append("")
-        out.append("python_enum! {")
-        out.append("    %s {" % name)
-        for member, number in members:
-            out.append("        %s = %d," % (camel(member), number))
-        out.append("    }")
-        out.append("}")
+    out.append("")
+    out.append("python_enum! {")
+    for name in enums:
+        out.append("    %s," % name)
+    out.append("}")
     return "\n".join(out) + "\n"
 
 

@@ -131,6 +131,47 @@ def test_disable_and_enable_callbacks() -> None:
     assert federate.labels == ["held"]
 
 
+def test_counted_evocations_tell_what_they_delivered() -> None:
+    federate = Labels()
+    link, rti = mock(federate, CallbackModel.EVOKED)
+    assert rti.evoke_callback_counted(0.0) == microrti.EvokeOutcome(delivered=0, pending=False)
+    for label in ("one", "two", "three"):
+        link.push_callback(label)
+    assert rti.evoke_callback_counted(0.0) == (1, True)
+    assert rti.evoke_multiple_callbacks_counted(0.0, WAIT) == (2, False)
+    assert federate.labels == ["one", "two", "three"]
+    # A wait cut into slices delivers at most one callback, and says when it did.
+    threading.Timer(0.15, lambda: [link.push_callback(label) for label in ("a", "b")]).start()
+    outcome = rti.evoke_callback_counted(WAIT)
+    assert outcome.delivered == 1 and federate.labels[-1] == "a"
+    with pytest.raises(ValueError, match="approximate_maximum_time"):
+        rti.evoke_multiple_callbacks_counted(0.0, -1.0)
+    # The IMMEDIATE model delivers on its own thread: an evocation delivers nothing.
+    _, immediate = mock(None, CallbackModel.IMMEDIATE)
+    assert immediate.evoke_callback_counted(0.0) == (0, False)
+    assert immediate.evoke_multiple_callbacks_counted(0.0, 0.0) == (0, False)
+
+
+def test_a_duration_beyond_the_clock_waits_without_end() -> None:
+    """A duration too long to be added to the current instant waits until a callback comes."""
+
+    def stop(callback: callbacks.Callback) -> None:
+        raise KeyboardInterrupt
+
+    federate = Labels()
+    link, rti = mock(federate, CallbackModel.EVOKED)
+    longest = 1.8e19  # seconds: a valid duration, beyond any instant of the clock
+    threading.Timer(0.15, lambda: link.push_callback("late")).start()
+    assert rti.evoke_callback(longest) is False
+    link.push_callback("now")
+    assert rti.evoke_multiple_callbacks(0.0, longest) is False
+    assert federate.labels == ["late", "now"]
+    link, rti = mock(stop, CallbackModel.EVOKED)
+    threading.Timer(0.15, lambda: link.push_callback("stop")).start()
+    with pytest.raises(KeyboardInterrupt):
+        rti.evoke_multiple_callbacks_counted(longest, longest)
+
+
 # ---- IMMEDIATE ----
 
 
@@ -514,6 +555,82 @@ def test_disconnect_releases_the_federate_ambassador() -> None:
     rti.disconnect()
     gc.collect()
     assert reference() is None
+
+
+def test_close_releases_the_federate_ambassador() -> None:
+    federate = Labels()
+    reference = weakref.ref(federate)
+    _, rti = mock(federate, CallbackModel.IMMEDIATE)
+    del federate
+    gc.collect()
+    assert reference() is not None
+    rti.close()
+    gc.collect()
+    assert reference() is None
+
+
+@pytest.mark.parametrize("model", list(CallbackModel))
+def test_close_inside_a_callback_ends_the_connection_at_once(model: CallbackModel) -> None:
+    seen: list[str] = []
+    finished = threading.Event()
+
+    def leave(callback: callbacks.Callback) -> None:
+        assert isinstance(callback, callbacks.SynchronizationPointRegistrationSucceeded)
+        seen.append(callback.synchronization_point_label)
+        rti.close()
+        try:
+            rti.list_federation_executions()
+        except microrti.NotConnected:
+            seen.append("NotConnected")
+        finished.set()
+
+    link, rti = mock(leave, model)
+    link.push_callback("one")
+    link.push_callback("two")
+    if model is CallbackModel.EVOKED:
+        assert rti.evoke_multiple_callbacks_counted(0.0, WAIT).delivered == 1
+    assert finished.wait(WAIT)
+    wait_until(lambda: not rti.is_connected(), "the end of the connection")
+    # The second callback is never delivered; the first one succeeded.
+    time.sleep(0.05)
+    assert seen == ["one", "NotConnected"]
+    assert link.callback_responses() == [None]
+
+
+@pytest.mark.parametrize("model", list(CallbackModel))
+def test_a_cycle_through_a_handle_with_a_call_timeout_is_collected(model: CallbackModel) -> None:
+    class Holding(FederateAmbassador):
+        def __init__(self, rti: RtiAmbassador) -> None:
+            self.rti = rti
+
+    link = _native._MockLink()
+    rti = link.ambassador()
+    # The federate ambassador holds the only reference to the handle, which holds its origin.
+    federate = Holding(rti.with_call_timeout(WAIT))
+    federate.rti.connect(federate, model)
+    link.push_callback("before")
+    if model is CallbackModel.EVOKED:
+        federate.rti.evoke_multiple_callbacks(0.0, WAIT)
+    wait_until(lambda: link.callback_responses() == [None], "the callback response")
+    reference = weakref.ref(federate)
+    del federate, rti
+    gc.collect()
+    assert reference() is None
+    # The connection was released with the last handle: nothing is delivered any more.
+    link.push_callback("after")
+    time.sleep(0.05)
+    assert link.callback_responses() == [None]
+
+
+def test_keyboard_interrupt_leaves_the_evoke_of_a_handle_with_a_call_timeout() -> None:
+    def stop(callback: callbacks.Callback) -> None:
+        raise KeyboardInterrupt
+
+    link, rti = mock(stop, CallbackModel.EVOKED)
+    bounded = rti.with_call_timeout(WAIT)
+    link.push_callback("stop")
+    with pytest.raises(KeyboardInterrupt):
+        bounded.evoke_callback(WAIT)
 
 
 @pytest.mark.parametrize("model", list(CallbackModel))

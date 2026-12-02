@@ -21,6 +21,7 @@ from microrti import (
     RangeBounds,
     RtiConfiguration,
     TimeKind,
+    _native,
 )
 
 from .generated_meta import ENUMS
@@ -163,6 +164,15 @@ def test_enumerations_mirror_the_protocol(name: str) -> None:
     enumeration = getattr(microrti, name)
     assert issubclass(enumeration, enum.Enum)
     assert [(member.name, member.value) for member in enumeration] == ENUMS[name]
+
+
+@pytest.mark.parametrize("name", sorted(ENUMS))
+def test_enumerations_have_the_numbers_of_the_rust_client(name: str) -> None:
+    # Each member goes to the enumeration of the Rust client by its number and comes back as itself.
+    for member in getattr(microrti, name):
+        assert _native._enum_round_trip(member) is member
+    with pytest.raises(TypeError):
+        _native._enum_round_trip(TimeKind.FLOAT64)
 
 
 def test_range_bounds_is_a_named_pair() -> None:

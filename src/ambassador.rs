@@ -12,17 +12,34 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use microrti_client as client;
-use microrti_client::CallbackModel;
+use microrti_client::{CallbackModel, EvokeOutcome};
 use pyo3::gc::{PyTraverseError, PyVisit};
 use pyo3::prelude::*;
 
-use crate::convert::{Cx, ToPy, arg};
+use crate::convert::{Cx, ToPy, arg, types_class};
 use crate::errors::rti_err;
 use crate::federate::{PyFederate, Slot, callback_target};
 
 /// Longest time an Evoke Callback invocation stays in the Rust client before it looks for a pending
 /// signal (Ctrl-C).
 const SLICE: Duration = Duration::from_millis(100);
+
+/// What an evocation did, summed over the slices of its wait.
+struct Evoked {
+    delivered: usize,
+    pending: bool,
+}
+
+impl ToPy for Evoked {
+    fn to_py(self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        Ok(types_class(py, "EvokeOutcome")?.call1((self.delivered, self.pending))?.unbind())
+    }
+}
+
+/// The time left until `deadline`; without end for `None`, a deadline too far to be represented.
+fn left(deadline: Option<Instant>, now: Instant) -> Duration {
+    deadline.map_or(Duration::MAX, |deadline| deadline.saturating_duration_since(now))
+}
 
 /// The Rust ambassador. Dropping it may join the delivery thread, which may be waiting for the
 /// interpreter: the drop happens detached.
@@ -46,17 +63,24 @@ impl Drop for Inner {
 ///
 /// The methods may be called from several threads. They release the interpreter lock while they wait.
 /// Errors are raised as subclasses of `RtiError`, one per exception of the standard.
+///
+/// `with_call_timeout` gives another handle of the same ambassador. The handle made by the constructor
+/// (the origin) keeps the slot of the connection; the other handles keep their origin, so that the
+/// garbage collector sees every reference exactly once.
 #[pyclass(frozen, module = "microrti")]
 pub struct RtiAmbassador {
     inner: Inner,
-    /// The slot of the current connection, shown to the garbage collector.
+    /// The slot of the current connection, shown to the garbage collector; always `None` in a handle
+    /// that has an origin.
     current: Mutex<Option<Arc<Slot>>>,
+    /// The handle this one was made from by `with_call_timeout`, shown to the garbage collector.
+    origin: Mutex<Option<Py<RtiAmbassador>>>,
 }
 
 impl RtiAmbassador {
     /// Wraps an ambassador of the Rust client.
     pub fn wrap(rti: client::RtiAmbassador) -> Self {
-        RtiAmbassador { inner: Inner(rti), current: Mutex::new(None) }
+        RtiAmbassador { inner: Inner(rti), current: Mutex::new(None), origin: Mutex::new(None) }
     }
 
     /// The ambassador of the Rust client.
@@ -69,8 +93,40 @@ impl RtiAmbassador {
         Cx { time: self.rti().time_kind().ok() }
     }
 
-    fn slot(&self) -> Option<Arc<Slot>> {
-        self.current.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    fn origin(&self, py: Python<'_>) -> Option<Py<RtiAmbassador>> {
+        self.origin.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(|origin| origin.clone_ref(py))
+    }
+
+    /// The slot of the current connection, kept by the origin.
+    fn slot(&self, py: Python<'_>) -> Option<Arc<Slot>> {
+        match self.origin(py) {
+            Some(origin) => origin.get().slot(py),
+            None => self.current.lock().unwrap_or_else(PoisonError::into_inner).clone(),
+        }
+    }
+
+    /// Keeps the slot of a new connection in the origin.
+    fn set_slot(&self, py: Python<'_>, slot: Arc<Slot>) {
+        match self.origin(py) {
+            Some(origin) => origin.get().set_slot(py, slot),
+            None => {
+                let previous = self.current.lock().unwrap_or_else(PoisonError::into_inner).replace(slot);
+                drop(previous);
+            }
+        }
+    }
+
+    /// Forgets the slot of the connection that ended, and its federate ambassador.
+    fn release_slot(&self, py: Python<'_>) {
+        match self.origin(py) {
+            Some(origin) => origin.get().release_slot(py),
+            None => {
+                let slot = self.current.lock().unwrap_or_else(PoisonError::into_inner).take();
+                if let Some(slot) = slot {
+                    drop(slot.clear());
+                }
+            }
+        }
     }
 
     fn connect_impl(
@@ -100,8 +156,7 @@ impl RtiAmbassador {
             }
         });
         let result = result.map_err(|error| rti_err(py, error))?;
-        let previous = self.current.lock().unwrap_or_else(PoisonError::into_inner).replace(slot);
-        drop(previous);
+        self.set_slot(py, slot);
         result.to_py(py)
     }
 
@@ -136,6 +191,57 @@ impl RtiAmbassador {
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
 
+    /// Evoke Callback, its wait cut in slices so that Ctrl-C is noticed; a slice that delivered ends it.
+    fn evoke_one(&self, py: Python<'_>, approximate_minimum_time: &Bound<'_, PyAny>) -> PyResult<Evoked> {
+        let minimum: Duration = arg(approximate_minimum_time, "approximate_minimum_time", &Cx::default())?;
+        let rti = self.rti();
+        let slot = self.slot(py);
+        let deadline = Instant::now().checked_add(minimum);
+        loop {
+            let immediate = rti.callback_model() == Some(CallbackModel::Immediate);
+            let remaining = left(deadline, Instant::now());
+            let wait = if immediate { remaining } else { remaining.min(SLICE) };
+            let outcome: EvokeOutcome =
+                py.detach(|| rti.evoke_callback_counted(wait)).map_err(|error| rti_err(py, error))?;
+            self.check_interrupt(py, slot.as_ref())?;
+            if immediate || outcome.delivered > 0 || left(deadline, Instant::now()).is_zero() {
+                return Ok(Evoked { delivered: outcome.delivered, pending: outcome.pending });
+            }
+        }
+    }
+
+    /// Evoke Multiple Callbacks, its wait until the minimum time cut in slices so that Ctrl-C is noticed.
+    fn evoke_many(
+        &self,
+        py: Python<'_>,
+        approximate_minimum_time: &Bound<'_, PyAny>,
+        approximate_maximum_time: &Bound<'_, PyAny>,
+    ) -> PyResult<Evoked> {
+        let cx = Cx::default();
+        let minimum: Duration = arg(approximate_minimum_time, "approximate_minimum_time", &cx)?;
+        let maximum: Duration = arg(approximate_maximum_time, "approximate_maximum_time", &cx)?;
+        let rti = self.rti();
+        let slot = self.slot(py);
+        let start = Instant::now();
+        let minimum_deadline = start.checked_add(minimum);
+        let maximum_deadline = start.checked_add(maximum.max(minimum));
+        let mut delivered = 0;
+        loop {
+            let now = Instant::now();
+            let remaining = left(minimum_deadline, now);
+            let last = remaining <= SLICE || rti.callback_model() == Some(CallbackModel::Immediate);
+            let (wait, limit) = if last { (remaining, left(maximum_deadline, now)) } else { (SLICE, SLICE) };
+            let outcome: EvokeOutcome = py
+                .detach(|| rti.evoke_multiple_callbacks_counted(wait, limit))
+                .map_err(|error| rti_err(py, error))?;
+            delivered += outcome.delivered;
+            self.check_interrupt(py, slot.as_ref())?;
+            if last {
+                return Ok(Evoked { delivered, pending: outcome.pending });
+            }
+        }
+    }
+
     /// Raises the `KeyboardInterrupt` or `SystemExit` a callback of this evocation raised, then looks
     /// for a pending signal.
     fn check_interrupt(&self, py: Python<'_>, slot: Option<&Arc<Slot>>) -> PyResult<()> {
@@ -159,6 +265,11 @@ impl RtiAmbassador {
         {
             slot.traverse(visit)?;
         }
+        if let Ok(origin) = self.origin.try_lock()
+            && let Some(origin) = origin.as_ref()
+        {
+            visit.call(origin)?;
+        }
         Ok(())
     }
 
@@ -167,6 +278,8 @@ impl RtiAmbassador {
         if let Some(slot) = slot {
             drop(slot.clear());
         }
+        let origin = self.origin.lock().unwrap_or_else(PoisonError::into_inner).take();
+        drop(origin);
     }
 
     fn __repr__(&self) -> String {
@@ -194,6 +307,36 @@ impl RtiAmbassador {
     /// Raises `NotConnected` or `FederateNotExecutionMember`.
     fn time_kind(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         self.rti().time_kind().map_err(|error| rti_err(py, error))?.to_py(py)
+    }
+
+    /// Another handle of the same ambassador (same connection, same federate) whose services wait at
+    /// most `timeout` seconds for the RTI; `None` for no time limit. An extension of the library.
+    ///
+    /// When the time limit passes, the service raises `RTIinternalError`, which `is_call_timeout`
+    /// recognizes. The request was sent and the RTI may still carry the service out; its response, when
+    /// it arrives, is dropped and never taken for the response of another invocation. The connection
+    /// stays: after Join or Resign Federation Execution given up, whether the federate is joined is
+    /// unknown (Resign Federation Execution or `close` settles it); after Disconnect given up, `close`
+    /// ends the connection. Connect given up raises `ConnectionFailed`. Never invoke a service given up
+    /// again blindly: the RTI may have carried it out. Evoke Callback, Evoke Multiple Callbacks, Enable
+    /// and Disable Callbacks have no time limit, and an `EmbeddedRti` answers within the call.
+    fn with_call_timeout(slf: &Bound<'_, Self>, timeout: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
+        let py = slf.py();
+        let timeout: Option<Duration> =
+            timeout.map(|value| arg(value, "timeout", &Cx::default())).transpose()?;
+        let this = slf.get();
+        let origin = this.origin(py).unwrap_or_else(|| slf.clone().unbind());
+        Ok(RtiAmbassador {
+            inner: Inner(this.rti().with_call_timeout(timeout)),
+            current: Mutex::new(None),
+            origin: Mutex::new(Some(origin)),
+        })
+    }
+
+    /// The time limit of the services of this handle in seconds, `None` without one (see
+    /// `with_call_timeout`). An extension of the library.
+    fn call_timeout(&self) -> Option<f64> {
+        self.rti().call_timeout().map(|timeout| timeout.as_secs_f64())
     }
 
     // ---- Connect and Disconnect (4.2, 4.3) ----
@@ -261,8 +404,42 @@ impl RtiAmbassador {
     fn disconnect(&self, py: Python<'_>) -> PyResult<()> {
         let rti = self.rti();
         py.detach(|| rti.disconnect()).map_err(|error| rti_err(py, error))?;
-        self.__clear__();
+        self.release_slot(py);
         Ok(())
+    }
+
+    /// Ends the connection without the Disconnect service, whatever the state of the federate. An
+    /// extension of the library, not a service of the standard.
+    ///
+    /// The connection ends at once (over the Federate Protocol the session is terminated). The RTI sees
+    /// it end as it would see it lost: a federate still joined is a lost federate (4.1.6), which the RTI
+    /// resigns with its Automatic Resign Directive (4.12). The federate ambassador does not receive
+    /// `connection_lost` and is released; the ambassador is not connected any more and may connect again.
+    ///
+    /// Never fails, and does nothing when not connected. Unlike Disconnect it may be invoked inside a
+    /// callback: services the callback invokes afterwards raise `NotConnected` and no other callback is
+    /// delivered. Invoked on another thread while a callback runs, it returns once that callback has
+    /// returned. A `with` block closes the ambassador at its end: `with RtiAmbassador() as rti:`.
+    fn close(&self, py: Python<'_>) {
+        let rti = self.rti();
+        py.detach(|| rti.close());
+        self.release_slot(py);
+    }
+
+    fn __enter__(slf: Py<Self>) -> Py<Self> {
+        slf
+    }
+
+    /// Closes the ambassador (see `close`); an exception of the block goes on.
+    fn __exit__(
+        &self,
+        py: Python<'_>,
+        _exc_type: &Bound<'_, PyAny>,
+        _exc_value: &Bound<'_, PyAny>,
+        _traceback: &Bound<'_, PyAny>,
+    ) -> bool {
+        self.close(py);
+        false
     }
 
     // ---- Join and Resign (4.11, 4.12) ----
@@ -329,23 +506,7 @@ impl RtiAmbassador {
     /// up to `approximate_minimum_time` seconds. Returns whether more callbacks are pending. Has no
     /// effect in the IMMEDIATE callback model.
     fn evoke_callback(&self, py: Python<'_>, approximate_minimum_time: &Bound<'_, PyAny>) -> PyResult<bool> {
-        let minimum: Duration = arg(approximate_minimum_time, "approximate_minimum_time", &Cx::default())?;
-        let rti = self.rti();
-        let slot = self.slot();
-        let delivered = || slot.as_ref().map_or(0, |slot| slot.delivered());
-        let before = delivered();
-        let deadline = Instant::now() + minimum;
-        loop {
-            // The wait is cut in slices so that Ctrl-C is noticed; a slice that delivered ends the call.
-            let immediate = rti.callback_model() == Some(CallbackModel::Immediate);
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            let wait = if immediate { remaining } else { remaining.min(SLICE) };
-            let pending = py.detach(|| rti.evoke_callback(wait)).map_err(|error| rti_err(py, error))?;
-            self.check_interrupt(py, slot.as_ref())?;
-            if immediate || delivered() != before || Instant::now() >= deadline {
-                return Ok(pending);
-            }
-        }
+        Ok(self.evoke_one(py, approximate_minimum_time)?.pending)
     }
 
     /// Evoke Multiple Callbacks service (10.58).
@@ -360,31 +521,33 @@ impl RtiAmbassador {
         approximate_minimum_time: &Bound<'_, PyAny>,
         approximate_maximum_time: &Bound<'_, PyAny>,
     ) -> PyResult<bool> {
-        let cx = Cx::default();
-        let minimum: Duration = arg(approximate_minimum_time, "approximate_minimum_time", &cx)?;
-        let maximum: Duration = arg(approximate_maximum_time, "approximate_maximum_time", &cx)?;
-        let rti = self.rti();
-        let slot = self.slot();
-        let start = Instant::now();
-        let minimum_deadline = start + minimum;
-        let maximum_deadline = start + maximum.max(minimum);
-        loop {
-            let now = Instant::now();
-            let remaining = minimum_deadline.saturating_duration_since(now);
-            let last = remaining <= SLICE || rti.callback_model() == Some(CallbackModel::Immediate);
-            let (wait, limit) = if last {
-                (remaining, maximum_deadline.saturating_duration_since(now))
-            } else {
-                (SLICE, SLICE)
-            };
-            let pending = py
-                .detach(|| rti.evoke_multiple_callbacks(wait, limit))
-                .map_err(|error| rti_err(py, error))?;
-            self.check_interrupt(py, slot.as_ref())?;
-            if last {
-                return Ok(pending);
-            }
-        }
+        Ok(self.evoke_many(py, approximate_minimum_time, approximate_maximum_time)?.pending)
+    }
+
+    /// `evoke_callback` that also tells whether it delivered a callback: an `EvokeOutcome`. An extension
+    /// of the library, not a service of the standard; the same service, with the same effect and the
+    /// same exceptions.
+    ///
+    /// Since Evoke Callback delivers at most one callback, a federate can split a long wait into short
+    /// ones, to look at something else in between, without ever taking two callbacks.
+    fn evoke_callback_counted(
+        &self,
+        py: Python<'_>,
+        approximate_minimum_time: &Bound<'_, PyAny>,
+    ) -> PyResult<Py<PyAny>> {
+        self.evoke_one(py, approximate_minimum_time)?.to_py(py)
+    }
+
+    /// `evoke_multiple_callbacks` that also tells how many callbacks it delivered: an `EvokeOutcome`. An
+    /// extension of the library, not a service of the standard; the same service, with the same effect
+    /// and the same exceptions.
+    fn evoke_multiple_callbacks_counted(
+        &self,
+        py: Python<'_>,
+        approximate_minimum_time: &Bound<'_, PyAny>,
+        approximate_maximum_time: &Bound<'_, PyAny>,
+    ) -> PyResult<Py<PyAny>> {
+        self.evoke_many(py, approximate_minimum_time, approximate_maximum_time)?.to_py(py)
     }
 
     /// Enable Callbacks service (10.59): callbacks are delivered again (the initial condition).

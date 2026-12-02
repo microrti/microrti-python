@@ -41,6 +41,11 @@ impl _MockLink {
         self.0.push_exception(exception_name, details);
     }
 
+    /// Scripts no response at all to the next call: it waits until its call timeout or the end of the link.
+    fn push_no_reply(&self) {
+        self.0.push_no_reply();
+    }
+
     /// Queues the callback Synchronization Point Registration Succeeded as if the RTI had sent it.
     fn push_callback(&self, label: &str) -> u64 {
         self.0.push_callback(WireCallback::SynchronizationPointRegistrationSucceeded(
@@ -95,9 +100,17 @@ fn _deliver_sample_callbacks(
     outcomes.map_err(|_| pyo3::exceptions::PyRuntimeError::new_err("the delivery thread panicked"))
 }
 
+/// Converts a member of an enumeration of `microrti` to the Rust client and back: the numbers of both
+/// sides agree when every member comes back as itself.
+#[pyfunction]
+fn _enum_round_trip(member: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+    crate::generated_enums::round_trip(member)
+}
+
 /// Adds the test support to the module.
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<_MockLink>()?;
+    module.add_function(wrap_pyfunction!(_enum_round_trip, module)?)?;
     module.add_function(wrap_pyfunction!(_sample_callbacks, module)?)?;
     module.add_function(wrap_pyfunction!(_deliver_sample_callbacks, module)?)?;
     Ok(())

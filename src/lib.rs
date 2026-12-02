@@ -34,6 +34,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<ambassador::RtiAmbassador>()?;
     errors::register(module)?;
     module.add_function(wrap_pyfunction!(errors::_exception_names, module)?)?;
+    module.add_function(wrap_pyfunction!(errors::is_call_timeout, module)?)?;
     module.add_function(wrap_pyfunction!(federate::_shutdown, module)?)?;
     handles::register(module)?;
     time::register(module)?;

@@ -263,6 +263,30 @@ In both models:
 * every service releases the interpreter lock while it waits, so other Python threads run, and several
   threads may use one ambassador.
 
+## Extensions of the library
+
+A few methods of `RtiAmbassador` are not services of the standard; they have the names of the Rust client.
+
+* `close()` ends the connection without Disconnect, whatever the state of the federate. The RTI sees the
+  connection end as it would see it lost: a federate still joined is resigned with its automatic resign
+  directive (4.1.6). It never fails, does nothing when not connected, and may be invoked inside a
+  callback. A `with` block closes the ambassador at its end:
+
+  ```py
+  with RtiAmbassador() as rti:
+      rti.connect(my_federate_ambassador, CallbackModel.EVOKED, "tcp://rti.example")
+      ...
+  ```
+
+* `with_call_timeout(seconds)` gives another handle of the same ambassador (same connection, same
+  federate) whose services wait at most that long for the RTI. A service given up raises
+  `RTIinternalError`, which `microrti.is_call_timeout(error)` recognizes. The RTI may still carry it out:
+  never invoke it again blindly. `call_timeout()` reads the limit; an `EmbeddedRti` answers within the
+  call and is not concerned.
+* `evoke_callback_counted` and `evoke_multiple_callbacks_counted` are Evoke Callback and Evoke Multiple
+  Callbacks that return an `EvokeOutcome`: the number of callbacks `delivered` as well as the `pending`
+  indicator of the standard.
+
 ## Encoding values
 
 Attribute and parameter values are `bytes`. `microrti.encoding` converts them by the name of the data
@@ -321,15 +345,18 @@ and `codec.parameter_data_type(...)` give the data type the FOM declares. The do
   need one.
 * Ctrl-C interrupts `evoke_callback` and `evoke_multiple_callbacks` within a tenth of a second, but not a
   service that waits for the answer of an RTI that has gone silent: that call ends when the connection
-  is declared lost (see `FED_TIMEOUT_RECONNECT`).
+  is declared lost (see `FED_TIMEOUT_RECONNECT`), or at the time limit of a handle made by
+  `with_call_timeout`.
 * The logical time representations are the two standardized ones, `HLAinteger64Time` and
   `HLAfloat64Time`. Joining a federation execution that uses another one raises
   `CouldNotCreateLogicalTimeFactory`.
 * The conveyed regions of a callback are a `list` of `dict` and not a set, because a `dict` cannot be an
   element of a `set`.
 * The wheels use the stable ABI of CPython 3.11; they do not load in a free-threaded build of Python.
-* An ambassador that is still connected when the interpreter exits is not disconnected for you: the RTI
-  sees the connection drop. Call `resign_federation_execution` and `disconnect`.
+* An ambassador that is still connected when the interpreter exits is not disconnected for you. It is
+  closed if Python deletes it, which Python does not promise at exit; otherwise the RTI sees the
+  connection drop. Call `resign_federation_execution` and `disconnect`, or `close()`, or use a `with`
+  block.
 
 ## Development
 

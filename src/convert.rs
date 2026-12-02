@@ -383,35 +383,48 @@ impl ToPy for FederateRestoreStatus {
     }
 }
 
-/// Implements the conversions of an enumeration of the Rust client to and from the `enum.Enum` class of
-/// the same name in `microrti._enums`. Used by the generated `generated_enums.rs`.
+/// Implements the conversions of enumerations of the Rust client to and from the `enum.Enum` classes of
+/// the same names in `microrti._enums`, by their numbers in `datatypes.proto` (`to_i32`, `TryFrom<i32>`),
+/// and `round_trip`, the test support that converts a member of any of them to the Rust client and back.
+/// Used by the generated `generated_enums.rs`.
 macro_rules! python_enum {
-    ($name:ident { $($variant:ident = $number:literal,)+ }) => {
-        impl $crate::convert::FromPy for microrti_client::$name {
-            fn from_py(
-                value: &pyo3::Bound<'_, pyo3::PyAny>,
-                _: &$crate::convert::Cx,
-            ) -> pyo3::PyResult<Self> {
-                use pyo3::types::PyAnyMethods;
-                let class = $crate::convert::python_class(value.py(), "microrti._enums", stringify!($name))?;
-                if !value.is_instance(&class)? {
-                    return Err($crate::convert::type_error(stringify!($name), value));
-                }
-                match value.getattr("value")?.extract::<i32>()? {
-                    $($number => Ok(microrti_client::$name::$variant),)+
-                    _ => Err($crate::convert::type_error(stringify!($name), value)),
+    ($($name:ident,)+) => {
+        $(
+            impl $crate::convert::FromPy for microrti_client::$name {
+                fn from_py(
+                    value: &pyo3::Bound<'_, pyo3::PyAny>,
+                    _: &$crate::convert::Cx,
+                ) -> pyo3::PyResult<Self> {
+                    use pyo3::types::PyAnyMethods;
+                    let class =
+                        $crate::convert::python_class(value.py(), "microrti._enums", stringify!($name))?;
+                    if !value.is_instance(&class)? {
+                        return Err($crate::convert::type_error(stringify!($name), value));
+                    }
+                    let number = value.getattr("value")?.extract::<i32>()?;
+                    microrti_client::$name::try_from(number)
+                        .map_err(|_| $crate::convert::type_error(stringify!($name), value))
                 }
             }
-        }
 
-        impl $crate::convert::ToPy for microrti_client::$name {
-            fn to_py(self, py: pyo3::Python<'_>) -> pyo3::PyResult<pyo3::Py<pyo3::PyAny>> {
-                use pyo3::types::PyAnyMethods;
-                let number: i32 = match self {
-                    $(microrti_client::$name::$variant => $number,)+
-                };
-                let class = $crate::convert::python_class(py, "microrti._enums", stringify!($name))?;
-                Ok(class.call1((number,))?.unbind())
+            impl $crate::convert::ToPy for microrti_client::$name {
+                fn to_py(self, py: pyo3::Python<'_>) -> pyo3::PyResult<pyo3::Py<pyo3::PyAny>> {
+                    use pyo3::types::PyAnyMethods;
+                    let class = $crate::convert::python_class(py, "microrti._enums", stringify!($name))?;
+                    Ok(class.call1((self.to_i32(),))?.unbind())
+                }
+            }
+        )+
+
+        /// Converts a member of an enumeration of `microrti._enums` to the Rust client and back.
+        pub fn round_trip(value: &pyo3::Bound<'_, pyo3::PyAny>) -> pyo3::PyResult<pyo3::Py<pyo3::PyAny>> {
+            use pyo3::types::{PyAnyMethods, PyTypeMethods};
+            use $crate::convert::{FromPy, ToPy};
+            let cx = $crate::convert::Cx::default();
+            let name = value.get_type().name()?.to_string();
+            match name.as_str() {
+                $(stringify!($name) => microrti_client::$name::from_py(value, &cx)?.to_py(value.py()),)+
+                _ => Err($crate::convert::type_error("an enumeration of microrti", value)),
             }
         }
     };

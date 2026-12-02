@@ -16,6 +16,7 @@ from ._native import (
 
 __all__ = [
     "ConfigurationResult",
+    "EvokeOutcome",
     "FederateHandleSaveStatusPair",
     "FederateRestoreStatus",
     "FederationExecutionInformation",
@@ -84,6 +85,17 @@ class ConfigurationResult(NamedTuple):
     message: str
     """Human readable details, possibly empty: the settings the federate side applied, could not use (with
     the line and the reason) or has no use for, then the message of the RTI."""
+
+
+class EvokeOutcome(NamedTuple):
+    """What `evoke_callback_counted` or `evoke_multiple_callbacks_counted` did (10.57, 10.58). An extension of
+    the library: the services of the standard return the pending callback indicator alone."""
+
+    delivered: int
+    """The callbacks the invocation delivered: at most one for Evoke Callback, none in the IMMEDIATE
+    callback model."""
+    pending: bool
+    """Whether more callbacks are pending: what `evoke_callback` and `evoke_multiple_callbacks` return."""
 
 
 class JoinResult(NamedTuple):
