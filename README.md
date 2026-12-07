@@ -19,29 +19,18 @@ encoding of IEEE Std 1516.2-2025. It is a thin layer over the Rust client of
 
 ## Installation
 
-MicroRTI for Python needs Python 3.11 or newer. It is not published on PyPI: install it from the
-[release v0.3.0](https://github.com/microrti/microrti-python/releases/tag/v0.3.0) on GitHub.
-
-On Linux, x86_64 or aarch64, install the wheel of your C library. One wheel serves every Python version
-from 3.11 on (it uses the stable ABI).
+MicroRTI for Python needs Python 3.11 or newer. Install it from [PyPI](https://pypi.org/project/microrti/).
 
 ```sh
-# glibc 2.28 or newer: Debian 10, Ubuntu 20.04, RHEL 8 and later
-pip install "https://github.com/microrti/microrti-python/releases/download/v0.3.0/microrti-0.3.0-cp311-abi3-manylinux_2_28_$(uname -m).whl"
-# musl 1.2 or newer: Alpine 3.13 and later
-pip install "https://github.com/microrti/microrti-python/releases/download/v0.3.0/microrti-0.3.0-cp311-abi3-musllinux_1_2_$(uname -m).whl"
+python -m pip install microrti
 ```
 
-Elsewhere, pip builds it from the source distribution of the release. That needs a Rust toolchain, 1.88
-or newer (see [rustup.rs](https://rustup.rs)), and takes a few minutes. It is tested on macOS, not on
-Windows.
+PyPI provides wheels for Linux on x86-64 and ARM64, with glibc 2.28 or newer or musl 1.2 or newer.
+On macOS and other systems without a matching wheel, pip builds from the source distribution with
+[Rust](https://rustup.rs/) 1.88 or newer.
 
-```sh
-pip install https://github.com/microrti/microrti-python/releases/download/v0.3.0/microrti-0.3.0.tar.gz
-```
-
-The release lists the SHA-256 of every file in `SHA256SUMS`. To build from a clone of this repository,
-see [Development](#development).
+The [GitHub releases](https://github.com/microrti/microrti-python/releases) include the distributions
+with their SHA-256 checksums. See [Development](#development) to build from a clone.
 
 ## A first federation
 

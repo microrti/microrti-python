@@ -6,6 +6,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-07
+
+### Fixed
+
+- Shortened a project link label to meet the package metadata limit for the first PyPI release.
+  The Python client and its Rust dependencies are the same as in 0.3.0.
+
 ## [0.3.0] - 2026-12-02
 
 On top of the MicroRTI Rust crates 0.5.0 (they were 0.4.1), whose changelog says more. Two changes may

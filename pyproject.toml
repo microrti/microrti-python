@@ -32,7 +32,7 @@ dynamic = ["version"]
 [project.urls]
 Repository = "https://github.com/microrti/microrti-python"
 Changelog = "https://github.com/microrti/microrti-python/blob/main/CHANGELOG.md"
-"MicroRTI (the RTI and the Rust client)" = "https://github.com/microrti/microrti"
+"MicroRTI RTI and Rust client" = "https://github.com/microrti/microrti"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.9", "mypy>=1.14"]

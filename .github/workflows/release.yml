@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       pypi_tag:
-        description: 'Existing GitHub release to publish to PyPI (for example v0.3.0). Leave empty to try the build.'
+        description: 'Existing GitHub release to publish to PyPI (for example v0.3.1). Leave empty to try the build.'
         type: string
         required: false
 
@@ -35,6 +35,17 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME does not match the package version $version"
             exit 1
           fi
+      - name: Check the project URL labels
+        run: |
+          python3 - <<'PY'
+          import tomllib
+
+          with open("pyproject.toml", "rb") as manifest:
+              urls = tomllib.load(manifest)["project"]["urls"]
+          too_long = [label for label in urls if len(label) > 32]
+          if too_long:
+              raise SystemExit(f"Project URL labels longer than 32 characters: {', '.join(too_long)}")
+          PY
 
   build:
     name: wheel ${{ matrix.platform }}_${{ matrix.arch }}
