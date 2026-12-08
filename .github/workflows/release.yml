@@ -1,6 +1,7 @@
 name: Release
 
-# A tag `vX.Y.Z` builds the Linux wheels and the source distribution and publishes a GitHub release.
+# A tag `vX.Y.Z` builds the wheels for Linux, macOS and Windows and the source distribution and
+# publishes a GitHub release.
 # A manual run without an input tries the build. With pypi_tag it publishes the distributions from
 # an existing GitHub release to PyPI using the pypi environment's Trusted Publisher.
 on:
@@ -90,6 +91,69 @@ jobs:
           path: dist/*.whl
           if-no-files-found: error
 
+  build-native:
+    name: wheel ${{ matrix.name }}
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each wheel is built and tried on a machine of its platform, as the server binaries of MicroRTI.
+        include:
+          - { name: macos_arm64, runner: macos-15 }
+          - { name: macos_x86_64, runner: macos-15-intel }
+          - { name: windows_amd64, runner: windows-2025 }
+          - { name: windows_arm64, runner: windows-11-arm }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: newest
+        with:
+          python-version: "3.x"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: oldest
+        with:
+          python-version: "3.11"
+      - name: Install the stable toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Build the wheel
+        # One wheel serves every Python from 3.11 on (stable ABI): it is built with the oldest one.
+        env:
+          OLDEST: ${{ steps.oldest.outputs.python-path }}
+        run: |
+          "$OLDEST" -m pip install maturin
+          "$OLDEST" -m maturin build --release --locked --strip --interpreter "$OLDEST" --out dist
+          ls -l dist
+      - name: Try the wheel with the oldest and the newest Python
+        # The examples, then the tests: they import the installed wheel, the source tree has no native
+        # module. The network tests skip without the MicroRTI binaries.
+        env:
+          OLDEST: ${{ steps.oldest.outputs.python-path }}
+          NEWEST: ${{ steps.newest.outputs.python-path }}
+        run: |
+          for python in "$OLDEST" "$NEWEST"; do
+            "$python" --version
+            venv=$(mktemp -d)/venv
+            "$python" -m venv "$venv"
+            try="$venv/bin/python"
+            [ -x "$try" ] || try="$venv/Scripts/python.exe"
+            "$try" -m pip install pytest dist/*.whl
+            (cd "$(dirname "$venv")" && "$try" "$GITHUB_WORKSPACE/examples/two_federates.py" \
+              && "$try" "$GITHUB_WORKSPACE/examples/time_management.py")
+            "$try" -m pytest -ra
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-${{ matrix.name }}
+          path: dist/*.whl
+          if-no-files-found: error
+
   sdist:
     name: source distribution
     needs: version
@@ -122,7 +186,7 @@ jobs:
   publish:
     name: publish the GitHub release
     if: github.ref_type == 'tag'
-    needs: [build, sdist]
+    needs: [build, build-native, sdist]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
