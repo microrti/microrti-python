@@ -170,7 +170,10 @@ def test_policy_and_reader_values(tmp_path: Path) -> None:
     assert inside == FomUrlPolicy.directory(str(tmp_path)) and inside != closed != unrestricted
     assert repr(unrestricted) == "FomUrlPolicy.unrestricted()" and str(unrestricted) == "unrestricted"
     assert repr(closed) == "FomUrlPolicy.refused()" and str(closed) == "refused"
-    assert repr(inside) == f'FomUrlPolicy.directory("{tmp_path.resolve()}")'
+    # A string literal of Python: the backslashes of a Windows path are doubled.
+    literal = str(tmp_path.resolve()).replace("\\", "\\\\")
+    assert repr(inside) == f'FomUrlPolicy.directory("{literal}")'
+    assert eval(repr(inside), {"FomUrlPolicy": FomUrlPolicy}) == inside
     assert str(inside) == f"directory {tmp_path.resolve()}"
     with pytest.raises(FileNotFoundError):
         FomUrlPolicy.directory(tmp_path / "missing")
