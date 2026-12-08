@@ -1,7 +1,7 @@
 [package]
 name = "microrti-python"
 description = "Python bindings for the MicroRTI federate client (HLA 4: IEEE 1516.1-2025 interface, IEEE 1516.2-2025 data encoding)."
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 rust-version = "1.88"
 license = "Apache-2.0"
@@ -14,6 +14,8 @@ name = "_native"
 crate-type = ["cdylib"]
 
 [dependencies]
+# The resolved directory of a FOM URL policy without the `\\?\` prefix of Windows, as Python writes it.
+dunce = "1.0.5"
 microrti-client = { version = "0.5.0", features = ["fedpro", "embedded", "test-util"] }
 microrti-encoding = { version = "0.5.0", features = ["fom"] }
 microrti-fom = "0.5.0"

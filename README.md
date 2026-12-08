@@ -25,9 +25,10 @@ MicroRTI for Python needs Python 3.11 or newer. Install it from [PyPI](https://p
 python -m pip install microrti
 ```
 
-PyPI provides wheels for Linux on x86-64 and ARM64, with glibc 2.28 or newer or musl 1.2 or newer.
-On macOS and other systems without a matching wheel, pip builds from the source distribution with
-[Rust](https://rustup.rs/) 1.88 or newer.
+PyPI provides wheels for Linux on x86-64 and ARM64 (glibc 2.28 or newer, or musl 1.2 or newer), for
+macOS on Apple silicon (macOS 11 or newer) and Intel (macOS 10.12 or newer), and for Windows on x86-64
+and ARM64. On other systems, pip builds from the source distribution with [Rust](https://rustup.rs/) 1.88
+or newer.
 
 The [GitHub releases](https://github.com/microrti/microrti-python/releases) include the distributions
 with their SHA-256 checksums. See [Development](#development) to build from a clone.

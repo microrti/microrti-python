@@ -6,6 +6,19 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-08
+
+### Added
+
+- Wheels for macOS (Apple silicon from macOS 11, Intel from macOS 10.12) and Windows (x86-64 and ARM64),
+  each built and tested on a machine of its platform: pip no longer needs Rust there. The MicroRTI crates
+  are the same as in 0.3.1 (0.5.0).
+
+### Fixed
+
+- On Windows, `FomUrlPolicy.directory_path()`, `repr` and `str` give the directory as `Path.resolve()`
+  does, without the `\\?\` prefix that resolving it in Rust adds.
+
 ## [0.3.1] - 2026-12-07
 
 ### Fixed
