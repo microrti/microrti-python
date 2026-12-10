@@ -3,6 +3,9 @@ restore, data distribution management and support services, with the exceptions 
 
 from __future__ import annotations
 
+import tomllib
+from pathlib import Path
+
 import microrti
 import pytest
 from microrti import (
@@ -553,6 +556,23 @@ def test_support_services(federation: Federation) -> None:
     assert rti.get_automatic_resign_directive() in ResignAction
     rti.set_automatic_resign_directive(ResignAction.DELETE_OBJECTS)
     assert rti.get_automatic_resign_directive() is ResignAction.DELETE_OBJECTS
+
+
+def test_the_embedded_rti_is_the_version_of_microrti_the_package_depends_on(federation: Federation) -> None:
+    """The RTI names its version in the MOM (clause 11, `HLARTIversion`): the one of the locked crates."""
+    lock = tomllib.loads((Path(__file__).parents[1] / "Cargo.lock").read_text(encoding="utf-8"))
+    locked = {package["name"]: package["version"] for package in lock["package"]}
+    observer = federation.join("observer")
+    execution = observer.rti.get_object_class_handle("HLAmanager.HLAfederation")
+    version = observer.rti.get_attribute_handle(execution, "HLARTIversion")
+    observer.rti.subscribe_object_class_attributes(execution, {version})
+    discovered = observer.wait_for(callbacks.DiscoverObjectInstance)
+    observer.rti.request_instance_attribute_value_update(discovered.object_instance, {version}, b"")
+    reflected = observer.wait_for(
+        callbacks.ReflectAttributeValues, lambda reflect: version in reflect.attribute_values
+    )
+    reported = decode("HLAunicodeString", reflected.attribute_values[version])
+    assert reported == locked["microrti-engine"] == locked["microrti-client"]
 
 
 def test_federation_listing(federation: Federation) -> None:

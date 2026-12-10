@@ -6,6 +6,21 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
+On top of the MicroRTI Rust crates 0.6.0 (they were 0.5.0), whose changelog says more. The Python API does
+not change, and a federate needs no change.
+
+### Changed
+
+- Depends on `microrti-client`, `microrti-encoding` and `microrti-fom` 0.6.0. The network tests of the CI
+  run against the `microrti` and `chat` binaries of MicroRTI v0.6.0.
+- `EmbeddedRti` is the RTI of MicroRTI 0.6.0; `HLARTIversion` in the Management Object Model says so. The
+  administration API that 0.6.0 adds belongs to the `microrti` server: an `EmbeddedRti` has none, and
+  `microrti-cli` does not see it.
+- A `microrti` server 0.6 refuses the WebSocket handshakes of web pages whose origin is not allowed. This
+  client sends no `Origin` and connects over `ws://` and `wss://` as before.
+
 ## [0.3.2] - 2026-12-08
 
 ### Added

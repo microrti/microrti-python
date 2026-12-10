@@ -565,9 +565,9 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "microrti-client"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea4b893ebac38740c0414f4a6b064370079878848d7bde5dfad8b2c0c1f5ed76"
+checksum = "a349628e79e18cbb100064d4bfef2836cde7ce0e363dbe38bb4817a38ac00b2e"
 dependencies = [
  "bytes",
  "microrti-core",
@@ -581,9 +581,9 @@ dependencies = [
 
 [[package]]
 name = "microrti-core"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f6b5e59b7eb8f3868f192d0b7ac31bd954b1779017a5a4040cc1e663f96ef8f"
+checksum = "8b4b847bf882bf93d929e826b2355b801467573d2d3c606075558bc4a3229e20"
 dependencies = [
  "microrti-proto",
  "serde",
@@ -592,9 +592,9 @@ dependencies = [
 
 [[package]]
 name = "microrti-encoding"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "907c617e2df1e131f2796ac91bb835fd6232c633f8eb931a41756db030717b6b"
+checksum = "50db72d9f26f95cb3bedac09a479e1bf5e399301473082fb3d680b94a3e7638b"
 dependencies = [
  "microrti-core",
  "microrti-fom",
@@ -604,9 +604,9 @@ dependencies = [
 
 [[package]]
 name = "microrti-engine"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7c5c1f251b2e2d7bcd28e668d02823967b3da3411da39e485e46335b30ed5948"
+checksum = "a2dd993cde5795a087fa865407542b6651bb1d2a10d102ad207f3fe640827b37"
 dependencies = [
  "bytes",
  "crc32fast",
@@ -622,9 +622,9 @@ dependencies = [
 
 [[package]]
 name = "microrti-fedpro"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5138ba4aa08d4b640935a69185ba55aab57386c6ec45705ac6211d8a46773090"
+checksum = "c616bb04c5168197868c5d21b9f306a751745561ec0f977ac8b76c937d775d7a"
 dependencies = [
  "bytes",
  "futures-util",
@@ -641,9 +641,9 @@ dependencies = [
 
 [[package]]
 name = "microrti-fom"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe830044201681209955175091e1a243bca93d24bac86e29d08254b14ec7643c"
+checksum = "5e36e57abb099ea37a5b0cf5d5ea64863bb8596451b63b850168388ba8c9b152"
 dependencies = [
  "libc",
  "microrti-core",
@@ -656,9 +656,9 @@ dependencies = [
 
 [[package]]
 name = "microrti-proto"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1243923187a0691ca2403c2425b4d046c8ec49b35a3a2fe85cbc0cf77fabccda"
+checksum = "2f078b9bbc09ffb579c77312a19bde825334b45cbdf7dac586298638c8416f69"
 dependencies = [
  "bytes",
  "prost",
@@ -669,7 +669,7 @@ dependencies = [
 
 [[package]]
 name = "microrti-python"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "dunce",
  "microrti-client",
@@ -1200,9 +1200,9 @@ checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -1210,18 +1210,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
