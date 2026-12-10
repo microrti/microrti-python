@@ -17,6 +17,9 @@ encoding of IEEE Std 1516.2-2025. It is a thin layer over the Rust client of
   standard, type stubs for everything;
 * **HLA data encoding** for the data types of the standard MIM and of your FOM modules.
 
+The documentation is at [microrti.org](https://microrti.org/docs/clients/python/), with a
+[tutorial](https://microrti.org/docs/start/first-federate-python/) for a first federate.
+
 ## Installation
 
 MicroRTI for Python needs Python 3.11 or newer. Install it from [PyPI](https://pypi.org/project/microrti/).

@@ -10,7 +10,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "The MicroRTI authors" }]
 requires-python = ">=3.11"
-keywords = ["hla", "rti", "simulation", "ieee-1516", "federate"]
+keywords = ["hla", "hla4", "rti", "distributed-simulation", "simulation", "ieee-1516", "federate", "federate-protocol"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -30,6 +30,8 @@ classifiers = [
 dynamic = ["version"]
 
 [project.urls]
+Homepage = "https://microrti.org"
+Documentation = "https://microrti.org/docs/clients/python/"
 Repository = "https://github.com/microrti/microrti-python"
 Changelog = "https://github.com/microrti/microrti-python/blob/main/CHANGELOG.md"
 "MicroRTI RTI and Rust client" = "https://github.com/microrti/microrti"
