@@ -6,6 +6,19 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-11
+
+On top of the MicroRTI Rust crates 0.7.0 (they were 0.6.0), whose changelog says more. The Python API does
+not change, and a federate needs no change.
+
+### Changed
+
+- Depends on `microrti-client`, `microrti-encoding` and `microrti-fom` 0.7.0. The network tests of the CI
+  run against the `microrti` and `chat` binaries of MicroRTI v0.7.0.
+- `EmbeddedRti` is the RTI of MicroRTI 0.7.0; `HLARTIversion` in the Management Object Model says so. The
+  administration page and the token that 0.7.0 brings are those of the `microrti` server: an `EmbeddedRti`
+  has no administration API.
+
 ## [0.4.0] - 2026-12-10
 
 On top of the MicroRTI Rust crates 0.6.0 (they were 0.5.0), whose changelog says more. The Python API does
