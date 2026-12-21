@@ -248,7 +248,8 @@ def test_an_exception_in_a_callback_is_a_failed_callback_for_the_rti(
     failures = [record for record in caplog.records if record.name == "microrti"]
     assert len(failures) == 2
     assert "SynchronizationPointRegistrationSucceeded" in failures[0].getMessage()
-    assert failures[0].exc_info is not None and failures[0].exc_info[0] is ValueError
+    exc_info = failures[0].exc_info
+    assert isinstance(exc_info, tuple) and exc_info[0] is ValueError
     # The ambassador still works.
     assert rti.is_connected()
     rti.disconnect()
