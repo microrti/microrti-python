@@ -165,6 +165,53 @@ def test_registered_scheme_reaches_the_embedded_rti(embedded: EmbeddedRti) -> No
         rti.connect_with_configuration(None, CallbackModel.EVOKED, "no-such-scheme://nowhere")
 
 
+def reached_through(address: str, first: EmbeddedRti, second: EmbeddedRti) -> EmbeddedRti:
+    """Which of two embedded RTIs `RtiAmbassador()` reaches at `address`: the one where the federation
+    execution it creates already exists."""
+    name = f"Reached{time.monotonic_ns()}"
+    with RtiAmbassador() as rti:
+        rti.connect_with_configuration(None, CallbackModel.EVOKED, address)
+        rti.create_federation_execution(name, FOM)
+    found: list[EmbeddedRti] = []
+    for embedded in (first, second):
+        with embedded.ambassador() as rti:
+            rti.connect(None, CallbackModel.EVOKED)
+            try:
+                rti.create_federation_execution(name, FOM)
+            except microrti.FederationExecutionAlreadyExists:
+                found.append(embedded)
+    assert len(found) == 1
+    return found[0]
+
+
+def test_an_embedded_rti_unregisters_only_the_schemes_that_still_lead_to_it() -> None:
+    first = EmbeddedRti(tick_period=0.01)
+    second = EmbeddedRti(tick_period=0.01)
+    assert first.registered_schemes() == []
+    first.register("Python-First")
+    first.register("python-taken")
+    assert first.registered_schemes() == ["python-first", "python-taken"]
+    assert reached_through("python-taken://anywhere", first, second) is first
+    # A scheme registered since for another RTI is no longer the first one's: it stays with the second.
+    second.register("PYTHON-TAKEN")
+    assert first.registered_schemes() == ["python-first"]
+    assert second.registered_schemes() == ["python-taken"]
+    assert not first.unregister("python-taken")
+    assert reached_through("python-taken://anywhere", first, second) is second
+    # Schemes are case insensitive; a scheme removed, or never registered, is not removed again.
+    assert reached_through("python-first://anywhere", first, second) is first
+    assert first.unregister("PYTHON-first")
+    assert not first.unregister("python-first")
+    assert not first.unregister("python-never")
+    assert first.registered_schemes() == []
+    with pytest.raises(microrti.ConnectionFailed):
+        RtiAmbassador().connect_with_configuration(None, CallbackModel.EVOKED, "python-first://anywhere")
+    assert second.unregister("python-taken")
+    assert second.registered_schemes() == []
+    with pytest.raises(microrti.ConnectionFailed):
+        RtiAmbassador().connect_with_configuration(None, CallbackModel.EVOKED, "python-taken://anywhere")
+
+
 def test_wrong_argument_types_are_type_errors(embedded: EmbeddedRti) -> None:
     rti = embedded.ambassador()
     with pytest.raises(TypeError, match="callback_model"):

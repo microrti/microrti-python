@@ -521,7 +521,19 @@ class EmbeddedRti:
     def ambassador(self) -> RtiAmbassador:
         """A new RTI ambassador whose Connect reaches this RTI, whatever RTI address it is given."""
     def register(self, scheme: str) -> None:
-        """Registers this RTI for an address scheme, process-wide; `RtiAmbassador()` then reaches it."""
+        """Registers this RTI for an address scheme, process-wide; `RtiAmbassador()` then reaches it.
+
+        The scheme is case insensitive, and its registration replaces the one it had. The registration
+        keeps the RTI alive until `unregister` removes it.
+        """
+    def unregister(self, scheme: str) -> bool:
+        """Removes the registration of an address scheme if `register` made it for this RTI.
+
+        Returns whether it did; a scheme registered since for another RTI stays as it is. The registration
+        no longer keeps the RTI alive.
+        """
+    def registered_schemes(self) -> list[str]:
+        """The address schemes `register` made lead to this RTI and no other took since, lower case, sorted."""
     def set_fom_url_policy(self, policy: FomUrlPolicy) -> None:
         """Sets which FOM modules and MIMs named by URL the RTI reads, for the invocations to come."""
     def set_fom_url_reader(self, reader: FomUrlReader) -> None:

@@ -177,10 +177,28 @@ impl EmbeddedRti {
     }
 
     /// Registers this RTI for an address scheme, process-wide: afterwards `RtiAmbassador()` reaches it
-    /// with an RTI address such as `embedded:` when `scheme` is `embedded`. The registration keeps the
-    /// RTI alive.
-    fn register(&self, scheme: &str) {
-        self.0.register(scheme);
+    /// with an RTI address such as `embedded:` when `scheme` is `embedded`. The scheme is case
+    /// insensitive, and its registration replaces the one it had. The registration keeps the RTI alive
+    /// until `unregister` removes it.
+    fn register(&self, py: Python<'_>, scheme: &str) {
+        // The registration it replaces is released here, possibly the last reference to another RTI.
+        py.detach(|| self.0.register(scheme));
+    }
+
+    /// Removes the process-wide registration of an address scheme if `register` made it for this RTI;
+    /// returns whether it did. A scheme registered since for another RTI stays as it is.
+    ///
+    /// An RTI address of that scheme no longer reaches this RTI, and the registration no longer keeps
+    /// it alive: once nothing else refers to it, the RTI ends, and an ambassador still connected through
+    /// the scheme keeps its connection without the wall-clock driven work of the RTI.
+    fn unregister(&self, py: Python<'_>, scheme: &str) -> bool {
+        py.detach(|| self.0.unregister(scheme))
+    }
+
+    /// The process-wide address schemes that `register` made lead to this RTI and that no other RTI took
+    /// since, in lower case and sorted.
+    fn registered_schemes(&self, py: Python<'_>) -> Vec<String> {
+        py.detach(|| self.0.registered_schemes())
     }
 
     /// Sets which FOM modules and MIMs that federates name by URL the RTI reads, keeping the time limit
