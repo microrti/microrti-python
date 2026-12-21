@@ -732,7 +732,10 @@ def gen_meta(services, callbacks, enums):
 def rustfmt(text):
     """Formats generated Rust with the repository settings, so that regenerating gives no diff."""
     command = ["rustfmt", "--edition", "2024", "--config-path", os.path.join(ROOT, "rustfmt.toml")]
-    return subprocess.run(command, input=text, capture_output=True, text=True, check=True).stdout
+    formatted = subprocess.run(command, input=text, capture_output=True, text=True)
+    if formatted.returncode != 0:
+        raise SystemExit("%s failed: %s" % (" ".join(command), formatted.stderr.strip()))
+    return formatted.stdout
 
 
 def generate():

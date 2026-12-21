@@ -122,8 +122,9 @@ jobs:
           docker run --rm --volume "$PWD:/io" --volume "$PWD/.rti/src:/microrti:ro" --workdir /io \
             --env PLATFORM --env MICRORTI_BIN=/io/.rti/microrti --env MICRORTI_CHAT_BIN=/tmp/rti/debug/chat \
             "$IMAGE" sh -euxc '
+              # rustfmt: the test of the generated files runs the generator, which formats what it writes.
               curl --proto "=https" --tlsv1.2 --silent --show-error --fail https://sh.rustup.rs \
-                | sh -s -- -y --profile minimal --default-toolchain stable
+                | sh -s -- -y --profile minimal --component rustfmt --default-toolchain stable
               . "$HOME/.cargo/env"
               oldest=/opt/python/cp311-cp311/bin/python
               "$oldest" -m pip install maturin
