@@ -416,6 +416,40 @@ def test_the_services_of_12_8_are_refused_inside_a_callback(model: CallbackModel
     rti.disconnect()
 
 
+@pytest.mark.parametrize("model", list(CallbackModel))
+def test_is_within_callback_only_on_the_thread_that_runs_the_callback(model: CallbackModel) -> None:
+    # Per callback: its class, the answer on its thread, through another handle of the same ambassador,
+    # and on another thread while it runs.
+    seen: list[tuple[str, bool, bool, list[bool]]] = []
+    link = _native._MockLink()
+    rti = link.ambassador()
+
+    def record(callback: callbacks.Callback) -> None:
+        elsewhere: list[bool] = []
+        other = threading.Thread(target=lambda: elsewhere.append(rti.is_within_callback()))
+        other.start()
+        other.join(WAIT)
+        here = rti.is_within_callback()
+        seen.append(
+            (type(callback).__name__, here, rti.with_call_timeout(WAIT).is_within_callback(), elsewhere)
+        )
+
+    assert not rti.is_within_callback()
+    rti.connect(record, model)
+    assert not rti.is_within_callback()
+    link.push_callback("now")
+    link.lose_connection("the cable was cut")
+    if model is CallbackModel.EVOKED:
+        rti.evoke_multiple_callbacks(0.0, WAIT)
+    wait_until(lambda: len(seen) == 2, "the two callbacks")
+    # The callbacks of the RTI and the Connection Lost of the library alike.
+    assert seen == [
+        ("SynchronizationPointRegistrationSucceeded", True, True, [False]),
+        ("ConnectionLost", True, True, [False]),
+    ]
+    assert not rti.is_within_callback()
+
+
 # ---- Several federates, several threads ----
 
 

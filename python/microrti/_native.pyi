@@ -572,6 +572,19 @@ class RtiAmbassador:
         """The HLA version this API implements."""
     def is_connected(self) -> bool:
         """True while connected to an RTI. Also notices a fault the link has reported in the meantime."""
+    def is_joined(self) -> bool:
+        """True while joined to a federation execution (an extension).
+
+        From a successful Join Federation Execution (4.11) until Resign Federation Execution (4.12)
+        succeeds, the Federate Resigned callback (4.13) is delivered, or the connection ends. `time_kind`
+        tells the same by raising `NotConnected` or `FederateNotExecutionMember`.
+        """
+    def is_within_callback(self) -> bool:
+        """True when the calling thread is executing a callback of this ambassador (an extension).
+
+        In either callback model, `connection_lost` included; another thread gets `False` meanwhile. On
+        such a thread the six services of 12.8 raise `CallNotAllowedFromWithinCallback`.
+        """
     def callback_model(self) -> CallbackModel | None:
         """The callback model chosen at Connect, or `None` when not connected."""
     def time_kind(self) -> TimeKind:

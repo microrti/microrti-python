@@ -297,6 +297,31 @@ impl RtiAmbassador {
         py.detach(|| rti.is_connected())
     }
 
+    /// True while joined to a federation execution: from a successful Join Federation Execution (4.11)
+    /// until Resign Federation Execution (4.12) succeeds, the Federate Resigned callback (4.13) is
+    /// delivered, or the connection ends. Like `is_connected`, it notices a fault the link has reported in
+    /// the meantime. An extension of the library, not a service of the standard.
+    ///
+    /// `time_kind` tells the same by raising `NotConnected` or `FederateNotExecutionMember`. After Join or
+    /// Resign Federation Execution given up at the call timeout (see `with_call_timeout`), it keeps what
+    /// the ambassador knew before.
+    fn is_joined(&self, py: Python<'_>) -> bool {
+        let rti = self.rti();
+        py.detach(|| rti.is_joined())
+    }
+
+    /// True when the calling thread is executing a callback of this ambassador, in either callback model,
+    /// `connection_lost` included; another thread gets `False` while a callback runs. An extension of the
+    /// library, not a service of the standard.
+    ///
+    /// On such a thread, the six services that 12.8 refuses inside a callback (Connect, Disconnect, Join
+    /// and Resign Federation Execution, Evoke Callback, Evoke Multiple Callbacks) raise
+    /// `CallNotAllowedFromWithinCallback`.
+    fn is_within_callback(&self, py: Python<'_>) -> bool {
+        let rti = self.rti();
+        py.detach(|| rti.is_within_callback())
+    }
+
     /// The callback model chosen at Connect, or `None` when not connected.
     fn callback_model(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         self.rti().callback_model().to_py(py)

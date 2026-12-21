@@ -337,7 +337,11 @@ def test_every_service_of_the_rust_client_has_its_python_method() -> None:
         r"^    pub fn (\w+)\(", ambassador[ambassador.index("impl RtiAmbassador {") :], flags=re.M
     )
     constructors = {"new", "with_connectors", "with_connector", "with_link", "downgrade"}
-    rust = set(generated) | (set(public) - constructors)
+    # For bindings that encode the Federate Protocol messages themselves: this package invokes the typed
+    # services (the generated methods and Connect) and receives callbacks decoded into their classes.
+    raw = {"call_raw", "connect_raw"}
+    assert raw <= set(public)
+    rust = set(generated) | (set(public) - constructors - raw)
     python = {name for name in dir(RtiAmbassador) if not name.startswith("_")}
     assert rust - python == set()
     assert python - rust == set()

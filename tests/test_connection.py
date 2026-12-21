@@ -273,3 +273,49 @@ def test_a_handle_with_a_call_timeout_is_the_same_federate(federation: Federatio
     bounded.resign_federation_execution(ResignAction.NO_ACTION)
     with pytest.raises(microrti.FederateNotExecutionMember):
         federate.rti.resign_federation_execution(ResignAction.NO_ACTION)
+
+
+def test_is_joined_from_a_successful_join_until_the_membership_ends(federation: Federation) -> None:
+    assert not federation.embedded.ambassador().is_joined()
+    federate = federation.connect()
+    rti = federate.rti
+    assert not rti.is_joined()
+    rti.create_federation_execution(federation.name, FOM)
+    federation.created = True
+    with pytest.raises(microrti.FederationExecutionDoesNotExist):
+        rti.join_federation_execution("test", "NoSuchFederation")
+    assert not rti.is_joined()
+    rti.join_federation_execution("test", federation.name)
+    assert rti.is_joined()
+    # Every handle of the ambassador is the same federate.
+    assert rti.with_call_timeout(WAIT).is_joined()
+    # A resignation the RTI refuses leaves the federate joined (4.12).
+    vehicle = rti.get_object_class_handle("Vehicle")
+    rti.publish_object_class_attributes(vehicle, {rti.get_attribute_handle(vehicle, "Name")})
+    rti.register_object_instance(vehicle)
+    with pytest.raises(microrti.FederateOwnsAttributes):
+        rti.resign_federation_execution(ResignAction.NO_ACTION)
+    assert rti.is_joined()
+    rti.resign_federation_execution(ResignAction.DELETE_OBJECTS)
+    assert not rti.is_joined()
+    assert not rti.with_call_timeout(WAIT).is_joined()
+    rti.join_federation_execution("test", federation.name)
+    assert rti.is_joined()
+    rti.close()
+    assert not rti.is_joined()
+    # The RTI resigned the federate whose connection ended.
+    rti.connect(None, CallbackModel.EVOKED)
+    assert not rti.is_joined()
+    rti.destroy_federation_execution(federation.name)
+    federation.created = False
+
+
+def test_a_lost_connection_ends_the_membership_without_an_evoke() -> None:
+    link = _native._MockLink()
+    rti = link.ambassador()
+    rti.connect(None, CallbackModel.EVOKED)
+    rti.join_federation_execution("test", "Federation")
+    assert rti.is_joined()
+    link.lose_connection("the cable was cut")
+    assert not rti.is_joined()
+    assert not rti.is_connected()
