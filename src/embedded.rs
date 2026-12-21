@@ -1,7 +1,7 @@
 //! The embedded RTI: an RTI inside the federate's process, for scripts and tests that need no server, and
 //! the settings of the FOM modules its federates name by URL.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use microrti_client::embedded::{self, RtiConfig};
@@ -61,13 +61,14 @@ impl FomUrlPolicy {
     }
 
     /// The directory of `FomUrlPolicy.directory`, every symbolic link resolved, as `Path.resolve()`
-    /// writes it; `None` for the other policies.
+    /// writes it (on Windows without the prefix `\\?\` when the path means the same without it); `None`
+    /// for the other policies.
     fn directory_path(&self) -> Option<PathBuf> {
-        self.resolved_directory().map(PathBuf::from)
+        self.0.directory_path().map(PathBuf::from)
     }
 
     fn __repr__(&self) -> String {
-        match self.resolved_directory() {
+        match self.0.directory_path() {
             Some(directory) => format!("FomUrlPolicy.directory({:?})", directory.display().to_string()),
             None if self.0.is_refused() => "FomUrlPolicy.refused()".to_owned(),
             None => "FomUrlPolicy.unrestricted()".to_owned(),
@@ -76,18 +77,7 @@ impl FomUrlPolicy {
 
     /// `unrestricted`, `refused` or `directory <path>`, as the RTI writes it in a log.
     fn __str__(&self) -> String {
-        match self.resolved_directory() {
-            Some(directory) => format!("directory {}", directory.display()),
-            None => self.0.to_string(),
-        }
-    }
-}
-
-impl FomUrlPolicy {
-    /// The resolved directory without the `\\?\` prefix that resolving a path gives on Windows, when the
-    /// path means the same without it: the form of Python's `Path.resolve()`. Elsewhere, unchanged.
-    fn resolved_directory(&self) -> Option<&Path> {
-        self.0.directory_path().map(dunce::simplified)
+        self.0.to_string()
     }
 }
 

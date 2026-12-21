@@ -14,8 +14,6 @@ name = "_native"
 crate-type = ["cdylib"]
 
 [dependencies]
-# The resolved directory of a FOM URL policy without the `\\?\` prefix of Windows, as Python writes it.
-dunce = "1.0.5"
 microrti-client = { version = "0.7.1", features = ["fedpro", "embedded", "test-util"] }
 microrti-encoding = { version = "0.7.1", features = ["fom"] }
 microrti-fom = "0.7.1"
