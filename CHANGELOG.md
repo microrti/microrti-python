@@ -6,7 +6,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
-## [0.6.0]
+## [0.6.0] - 2026-12-21
 
 On top of the MicroRTI Rust crates 0.7.1 (they were 0.7.0), whose changelog says more. The Python API
 only grows, and a federate needs no change.

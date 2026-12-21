@@ -565,9 +565,9 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "microrti-client"
-version = "0.7.0"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9519035b88599c9c56922786fc53a693ba485e5fbd01f824c95a16bdfa71c904"
+checksum = "0bf5476fc0e0881b0d7b20131a59693faec3590e7cb4dff529fa8a28bf3caba3"
 dependencies = [
  "bytes",
  "microrti-core",
@@ -581,9 +581,9 @@ dependencies = [
 
 [[package]]
 name = "microrti-core"
-version = "0.7.0"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "252b94098adc1832defa094975f041b3522bb44e40c771cf9463d50a9035ad8f"
+checksum = "e75f3ebbde45d536ba3a5dc51796f7e820c4fb30e9fc49e824dce054ec526469"
 dependencies = [
  "microrti-proto",
  "serde",
@@ -592,9 +592,9 @@ dependencies = [
 
 [[package]]
 name = "microrti-encoding"
-version = "0.7.0"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8e2b9ce8fb5e69bd2fe486223f7eb2f89fe71806dab6c2b24a6a11cc43559fc8"
+checksum = "c87d4ea4deedd3f4d90e2aee5c24f9639a51729c76cf1ec7e6d47957354adc7f"
 dependencies = [
  "microrti-core",
  "microrti-fom",
@@ -604,9 +604,9 @@ dependencies = [
 
 [[package]]
 name = "microrti-engine"
-version = "0.7.0"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5254b250d27a92710adee9f1aa51417e8d0ba1cd51bfdb1982338ee5f6c25987"
+checksum = "9b801137c41ed7e3f14f1314ee6ffed49db12fd2d473b5f626791d75d8b05079"
 dependencies = [
  "bytes",
  "crc32fast",
@@ -622,9 +622,9 @@ dependencies = [
 
 [[package]]
 name = "microrti-fedpro"
-version = "0.7.0"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8929674acc4f705ad81d388aa40af7d9592a5ffb870f316c61a29faebf560b2e"
+checksum = "6d93a9e3d3b502605e09ae9ab39bf690f326c8f9b7e37cb42374448304ca48ea"
 dependencies = [
  "bytes",
  "futures-util",
@@ -641,10 +641,11 @@ dependencies = [
 
 [[package]]
 name = "microrti-fom"
-version = "0.7.0"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f0d280faa4344b60380d97d50a3650410edc24b08aaeffda97e663286a2b880b"
+checksum = "dcdb3c08f4b4923d93ace901c76181f76be11691ed2cd62d68b3c7dce9752df2"
 dependencies = [
+ "dunce",
  "libc",
  "microrti-core",
  "roxmltree",
@@ -656,9 +657,9 @@ dependencies = [
 
 [[package]]
 name = "microrti-proto"
-version = "0.7.0"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a3eec78f42b1fe51ac36497a567b2a3facd9966f91a718d2ede5eb4207476367"
+checksum = "0e6b43c13dd9c5596a411a37357dba3affc6c3072a35aa67636ea815b37e414b"
 dependencies = [
  "bytes",
  "prost",
@@ -669,9 +670,8 @@ dependencies = [
 
 [[package]]
 name = "microrti-python"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
- "dunce",
  "microrti-client",
  "microrti-encoding",
  "microrti-fom",
