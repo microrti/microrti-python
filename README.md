@@ -385,11 +385,20 @@ and the rules. The tests that go over the network need the `microrti` and `chat`
 from the MicroRTI repository when it is checked out next to this one, taken from `MICRORTI_BIN` and
 `MICRORTI_CHAT_BIN` otherwise, and skipped when there is neither.
 
+The release workflow (`.github/workflows/release.yml`) builds each wheel on its platform, those of Linux in
+the PyPA images `manylinux_2_28` and `musllinux_1_2`, and runs the examples and the test suite on the very
+wheel it publishes, with Python 3.11 and the newest Python of the machine or the image. On Linux, in the
+image, every test runs and none may be skipped: the network tests use the `microrti` server of the
+MicroRTI release whose crates `Cargo.lock` takes (its archive for musl, linked statically, in both images)
+and the `chat` federate built from the sources of that release, and the sources of that release, mounted
+next to this repository, let the tests compare the generated files with the Rust client. On macOS and
+Windows, those 16 tests are skipped, and on Windows also the 2 that need POSIX signals.
+
 The native module also holds the support of these tests, under names that start with an underscore and
 are outside `__all__`, no part of the API: a scripted link on which the tests play the RTI (`_MockLink`,
 from the feature `test-util` of `microrti-client`), one sample of every callback, a round trip of the
 enumerations. The tests of every service with each of its exceptions and of every callback need it, and
-the release runs the tests on the very wheels it publishes for macOS and Windows: the support stays in
+the release runs the tests on the very wheels it publishes, on every platform: the support stays in
 every wheel, one build for all. It costs about 2 % of the module (on macOS ARM64, 0.18 MB of 9.8 MB,
 71 kB of the 3.9 MB wheel).
 

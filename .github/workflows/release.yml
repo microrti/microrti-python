@@ -19,6 +19,10 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # The release of MicroRTI whose crates Cargo.lock takes. The tests of the Linux wheels run against its
+  # `microrti` server (the archives for musl, whose SHA-256 are in the matrix of `build`) and the `chat`
+  # federate built from its sources.
+  MICRORTI_REF: v0.7.1
 
 jobs:
   version:
@@ -34,6 +38,14 @@ jobs:
           echo "version $version"
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::tag $GITHUB_REF_NAME does not match the package version $version"
+            exit 1
+          fi
+      - name: The tests run against the MicroRTI release of the crates
+        run: |
+          crates=$(sed -n '/^name = "microrti-client"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)
+          echo "microrti-client $crates, MICRORTI_REF $MICRORTI_REF"
+          if [ "$MICRORTI_REF" != "v$crates" ]; then
+            echo "::error::MICRORTI_REF is $MICRORTI_REF, but Cargo.lock takes microrti-client $crates: move it, and the SHA-256 of the server archives"
             exit 1
           fi
       - name: Check the project URL labels
@@ -56,32 +68,81 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # The server of the tests is the one of the release archive for musl, linked statically: it runs in
+        # both images (the one for glibc needs glibc 2.34). `sha256` is the SHA-256 of that archive, from
+        # the sha256.sum of the release.
         include:
-          - { platform: manylinux_2_28, arch: x86_64, runner: ubuntu-24.04 }
-          - { platform: musllinux_1_2, arch: x86_64, runner: ubuntu-24.04 }
-          - { platform: manylinux_2_28, arch: aarch64, runner: ubuntu-24.04-arm }
-          - { platform: musllinux_1_2, arch: aarch64, runner: ubuntu-24.04-arm }
+          - platform: manylinux_2_28
+            arch: x86_64
+            runner: ubuntu-24.04
+            sha256: 3a30f5221bd1475a21ad60551d5f3e8d84db76e3b3766423ce5b1b6c360d8449
+          - platform: musllinux_1_2
+            arch: x86_64
+            runner: ubuntu-24.04
+            sha256: 3a30f5221bd1475a21ad60551d5f3e8d84db76e3b3766423ce5b1b6c360d8449
+          - platform: manylinux_2_28
+            arch: aarch64
+            runner: ubuntu-24.04-arm
+            sha256: f73ced1d53cea23f19807be855e4844633d4dad3e0d91f96bec86eca038657bc
+          - platform: musllinux_1_2
+            arch: aarch64
+            runner: ubuntu-24.04-arm
+            sha256: f73ced1d53cea23f19807be855e4844633d4dad3e0d91f96bec86eca038657bc
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build and try the wheel in the PyPA image of the platform
-        # One wheel serves every Python from 3.11 on (stable ABI): it is built with the oldest one and
-        # tried with the oldest and the newest of the image.
+      - name: Fetch the MicroRTI server of the release
+        env:
+          ARCHIVE: microrti-${{ matrix.arch }}-unknown-linux-musl.tar.gz
+          SHA256: ${{ matrix.sha256 }}
         run: |
-          docker run --rm --volume "$PWD:/io" --workdir /io \
-            "quay.io/pypa/${{ matrix.platform }}_${{ matrix.arch }}" \
-            sh -euxc '
+          mkdir -p .rti && cd .rti
+          curl --proto '=https' --tlsv1.2 --silent --show-error --fail --location --remote-name \
+            "https://github.com/microrti/microrti/releases/download/$MICRORTI_REF/$ARCHIVE"
+          echo "$SHA256  $ARCHIVE" | sha256sum --check -
+          tar -xzf "$ARCHIVE" --strip-components 1 "${ARCHIVE%.tar.gz}/microrti"
+          ./microrti --version
+      # The chat federate written in Rust is built from them, and the tests compare the generated files
+      # with the Rust client there.
+      - name: Fetch the MicroRTI sources of the release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: microrti/microrti
+          ref: ${{ env.MICRORTI_REF }}
+          path: .rti/src
+          persist-credentials: false
+      - name: Build the wheel in the PyPA image of the platform, and test it there
+        # One wheel serves every Python from 3.11 on (stable ABI): it is built with the oldest one, then the
+        # examples and the whole test suite run on it with the oldest and the newest Python of the image.
+        # The sources of MicroRTI are mounted where the tests look for its repository (next to this one).
+        # No test may be skipped: a server, a federate or a repository the tests did not find fails the job.
+        env:
+          IMAGE: quay.io/pypa/${{ matrix.platform }}_${{ matrix.arch }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          docker run --rm --volume "$PWD:/io" --volume "$PWD/.rti/src:/microrti:ro" --workdir /io \
+            --env PLATFORM --env MICRORTI_BIN=/io/.rti/microrti --env MICRORTI_CHAT_BIN=/tmp/rti/debug/chat \
+            "$IMAGE" sh -euxc '
+              # rustfmt: the test of the generated files runs the generator, which formats what it writes.
               curl --proto "=https" --tlsv1.2 --silent --show-error --fail https://sh.rustup.rs \
-                | sh -s -- -y --profile minimal --default-toolchain stable
+                | sh -s -- -y --profile minimal --component rustfmt --default-toolchain stable
               . "$HOME/.cargo/env"
               oldest=/opt/python/cp311-cp311/bin/python
               "$oldest" -m pip install maturin
               "$oldest" -m maturin build --release --locked --strip \
-                --interpreter "$oldest" --compatibility ${{ matrix.platform }} --out dist
+                --interpreter "$oldest" --compatibility "$PLATFORM" --out dist
+              cargo build --locked --manifest-path /microrti/Cargo.toml --target-dir /tmp/rti \
+                -p microrti-examples --bin chat
               for python in "$oldest" "$(ls -d /opt/python/cp3[0-9][0-9]-cp3[0-9][0-9] | sort -V | tail -1)/bin/python"; do
-                "$python" -m venv "/tmp/try-$(basename "$(dirname "$(dirname "$python")")")"
-                try="/tmp/try-$(basename "$(dirname "$(dirname "$python")")")/bin/python"
-                "$try" -m pip install dist/*.whl
+                name=$(basename "$(dirname "$(dirname "$python")")")
+                "$python" -m venv "/tmp/try-$name"
+                try="/tmp/try-$name/bin/python"
+                "$try" -m pip install pytest dist/*.whl
                 (cd /tmp && "$try" /io/examples/two_federates.py && "$try" /io/examples/time_management.py)
+                "$try" -m pytest -p no:cacheprovider --junitxml="/tmp/tests-$name.xml"
+                if ! grep -q "<testsuite [^>]*skipped=\"0\"" "/tmp/tests-$name.xml"; then
+                  echo "::error::tests were skipped with $name, see the summary above"
+                  exit 1
+                fi
               done
             '
           ls -l dist
