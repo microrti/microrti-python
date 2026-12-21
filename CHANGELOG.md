@@ -6,6 +6,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- The release runs the test suite on each of the four Linux wheels too, in its PyPA image, with Python
+  3.11 and the newest Python, as it did on macOS and Windows; they were only tried with the examples. On
+  Linux every test runs, the network tests against the server of the MicroRTI release of the crates
+  included, and a skipped test stops the release.
+
 ## [0.6.0] - 2026-12-21
 
 On top of the MicroRTI Rust crates 0.7.1 (they were 0.7.0), whose changelog says more. The Python API

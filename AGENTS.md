@@ -76,3 +76,9 @@ newest supported Python; never state that a test passes without having run it.
 from a checkout of the MicroRTI repository next to this one (into this repository's `target/`), or takes
 them from `MICRORTI_BIN` and `MICRORTI_CHAT_BIN`, and skips otherwise. Run it after any change to
 `src/ambassador.rs`, `src/federate.rs` or `examples/chat.py`.
+
+The release workflow runs the whole suite, none skipped, on each Linux wheel it publishes (README,
+*Development*), against the MicroRTI release that `MICRORTI_REF` names in `.github/workflows/release.yml`.
+That must be the version of `microrti-client` in `Cargo.lock` (the job `version` checks it): when the
+crates move, move it, with the SHA-256 of the server archives for musl in the matrix of the job `build`
+(from the `sha256.sum` of that release).
