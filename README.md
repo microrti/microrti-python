@@ -385,6 +385,14 @@ and the rules. The tests that go over the network need the `microrti` and `chat`
 from the MicroRTI repository when it is checked out next to this one, taken from `MICRORTI_BIN` and
 `MICRORTI_CHAT_BIN` otherwise, and skipped when there is neither.
 
+The native module also holds the support of these tests, under names that start with an underscore and
+are outside `__all__`, no part of the API: a scripted link on which the tests play the RTI (`_MockLink`,
+from the feature `test-util` of `microrti-client`), one sample of every callback, a round trip of the
+enumerations. The tests of every service with each of its exceptions and of every callback need it, and
+the release runs the tests on the very wheels it publishes for macOS and Windows: the support stays in
+every wheel, one build for all. It costs about 2 % of the module (on macOS ARM64, 0.18 MB of 9.8 MB,
+71 kB of the 3.9 MB wheel).
+
 ## Licence
 
 Apache-2.0, see [`LICENSE`](LICENSE). The protobuf files in `proto/` are IEEE material under the licence
