@@ -16,7 +16,7 @@ callbacks into Python and keeps the interpreter lock out of the way.
 | `src/federate.rs` | the federate ambassador given to the Rust client: calls Python, turns exceptions into failed callbacks |
 | `src/convert.rs`, `handles.rs`, `time.rs`, `types.rs`, `errors.rs` | values, handles, logical times, argument classes, exceptions |
 | `src/embedded.rs`, `src/encoding.rs` | the in-process RTI, the FOM-driven codec |
-| `src/mock.rs`, `src/sample.rs` | test support exported with a leading underscore |
+| `src/mock.rs`, `src/sample.rs` | test support exported with a leading underscore, kept in the published wheels |
 | `src/generated_*.rs`, `python/microrti/_enums.py`, `_federate.py`, `callbacks.py`, `_native.pyi`, `tests/generated_meta.py` | **generated** by `tools/gen_python.py` |
 | `python/microrti/__init__.py`, `_types.py`, `encoding.py` | the hand-written Python part |
 | `proto/`, `tools/hla4_clauses.json` | inputs of the generator, copied from the MicroRTI repository |
@@ -67,6 +67,10 @@ newest supported Python; never state that a test passes without having run it.
   case and the exceptions it can raise. A test must fail when the code is wrong: prefer a positive witness
   to a bare "nothing happened". Never weaken or delete a test to get a green run. No fixed ports (the
   RTI of the tests listens on port 0), no sleeps a loaded machine can stretch past a deadline.
+* **The test support ships.** The release runs the tests on the very wheels it publishes, those that play
+  the RTI on `_MockLink` included: do not move `test-util` or the test support of `src/mock.rs` behind a
+  feature, which would leave those tests on a wheel that is not published (what it costs: `README.md`,
+  *Development*).
 * **The dependency on MicroRTI is a crates.io version** in `Cargo.toml`. A local checkout is used through
   `.cargo/config.toml`, which is ignored by git (see `README.md`); never commit a path dependency.
 
