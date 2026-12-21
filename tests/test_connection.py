@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+import uuid
 from collections.abc import Callable
 
 import microrti
@@ -168,7 +169,8 @@ def test_registered_scheme_reaches_the_embedded_rti(embedded: EmbeddedRti) -> No
 def reached_through(address: str, first: EmbeddedRti, second: EmbeddedRti) -> EmbeddedRti:
     """Which of two embedded RTIs `RtiAmbassador()` reaches at `address`: the one where the federation
     execution it creates already exists."""
-    name = f"Reached{time.monotonic_ns()}"
+    # A new name each time: the clock of Windows can give the same reading to two calls in a row.
+    name = f"Reached{uuid.uuid4().hex}"
     with RtiAmbassador() as rti:
         rti.connect_with_configuration(None, CallbackModel.EVOKED, address)
         rti.create_federation_execution(name, FOM)
