@@ -6,6 +6,40 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.6.0]
+
+On top of the MicroRTI Rust crates 0.7.1 (they were 0.7.0), whose changelog says more. The Python API
+only grows, and a federate needs no change.
+
+### Added
+
+- `RtiAmbassador.is_joined()`: whether the federate is joined to a federation execution, from a successful
+  Join Federation Execution (4.11) until Resign Federation Execution (4.12) succeeds, the Federate Resigned
+  callback (4.13) is delivered or the connection ends. `time_kind()` told it by raising
+  `FederateNotExecutionMember`. An extension of MicroRTI.
+- `RtiAmbassador.is_within_callback()`: whether the calling thread is executing a callback of this
+  ambassador, `connection_lost` included, where the six services of 12.8 raise
+  `CallNotAllowedFromWithinCallback`. An extension of MicroRTI.
+- `EmbeddedRti.unregister(scheme)` removes the process-wide registration that `register` made for this
+  RTI, and with it the reference that kept the RTI alive; a scheme registered since for another RTI stays.
+  `EmbeddedRti.registered_schemes()` lists the schemes that still lead to this RTI.
+
+### Changed
+
+- Depends on `microrti-client`, `microrti-encoding` and `microrti-fom` 0.7.1. The network tests of the CI
+  run against the `microrti` and `chat` binaries of MicroRTI v0.7.1.
+- `EmbeddedRti` is the RTI of MicroRTI 0.7.1; `HLARTIversion` in the Management Object Model says so.
+- `FomUrlPolicy.directory_path()`, `repr` and `str` take the Windows form of the directory, without the
+  `\\?\` prefix, from `microrti-fom`, which gives it since 0.7.1; the package no longer depends on `dunce`.
+  The values do not change.
+
+### Fixed
+
+- A Connect invoked while another thread waited in `evoke_callback` or `evoke_multiple_callbacks` on the
+  same ambassador without a connection could be held back by that wait. Connect now ends it, and an evoke
+  invoked during a Connect waits for it, no longer than its minimum time, then delivers the callbacks of
+  the new connection (fixed in `microrti-client` 0.7.1).
+
 ## [0.5.0] - 2026-12-11
 
 On top of the MicroRTI Rust crates 0.7.0 (they were 0.6.0), whose changelog says more. The Python API does

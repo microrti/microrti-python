@@ -162,8 +162,9 @@ line, since it may be the trust anchors written wrong and the certificate of the
 
 `EmbeddedRti()` is an RTI in the process; `EmbeddedRti(password="...")` requires credentials.
 `embedded.ambassador()` gives an ambassador for it, and `embedded.register("embedded")` makes
-`RtiAmbassador()` reach it with the RTI address `embedded:` (`address_used` is then `True`). Its link has
-no use for the `FED_*` and `TLS_*` settings: the result names them as without effect on the federate side.
+`RtiAmbassador()` reach it with the RTI address `embedded:` (`address_used` is then `True`), until
+`embedded.unregister("embedded")`; `embedded.registered_schemes()` lists them. Its link has no use for the
+`FED_*` and `TLS_*` settings: the result names them as without effect on the federate side.
 
 ## Services
 
@@ -279,6 +280,10 @@ A few methods of `RtiAmbassador` are not services of the standard; they have the
 * `evoke_callback_counted` and `evoke_multiple_callbacks_counted` are Evoke Callback and Evoke Multiple
   Callbacks that return an `EvokeOutcome`: the number of callbacks `delivered` as well as the `pending`
   indicator of the standard.
+* `is_joined()` tells whether the federate is joined to a federation execution, and
+  `is_within_callback()` whether the calling thread is executing one of its callbacks, where the six
+  services of 12.8 (Connect, Disconnect, Join, Resign and the two Evoke services) raise
+  `CallNotAllowedFromWithinCallback`.
 
 ## Encoding values
 
