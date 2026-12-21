@@ -392,7 +392,7 @@ image, every test runs and none may be skipped: the network tests use the `micro
 MicroRTI release whose crates `Cargo.lock` takes (its archive for musl, linked statically, in both images)
 and the `chat` federate built from the sources of that release, and the sources of that release, mounted
 next to this repository, let the tests compare the generated files with the Rust client. On macOS and
-Windows, those 16 tests are skipped.
+Windows, those 16 tests are skipped, and on Windows also the 2 that need POSIX signals.
 
 ## Licence
 
