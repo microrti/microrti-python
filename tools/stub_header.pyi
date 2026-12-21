@@ -392,8 +392,8 @@ class EmbeddedRti:
     def register(self, scheme: str) -> None:
         """Registers this RTI for an address scheme, process-wide; `RtiAmbassador()` then reaches it.
 
-        The scheme is case insensitive, and its registration replaces the one it had. The registration
-        keeps the RTI alive until `unregister` removes it.
+        The scheme is case insensitive; this registration replaces any earlier one of the scheme, and keeps
+        the RTI alive until `unregister` removes it.
         """
     def unregister(self, scheme: str) -> bool:
         """Removes the registration of an address scheme if `register` made it for this RTI.

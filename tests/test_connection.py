@@ -198,7 +198,7 @@ def test_an_embedded_rti_unregisters_only_the_schemes_that_still_lead_to_it() ->
     assert second.registered_schemes() == ["python-taken"]
     assert not first.unregister("python-taken")
     assert reached_through("python-taken://anywhere", first, second) is second
-    # Schemes are case insensitive; a scheme removed, or never registered, is not removed again.
+    # Schemes are case insensitive; removing a scheme again, or one never registered, returns False.
     assert reached_through("python-first://anywhere", first, second) is first
     assert first.unregister("PYTHON-first")
     assert not first.unregister("python-first")

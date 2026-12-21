@@ -178,7 +178,7 @@ impl EmbeddedRti {
 
     /// Registers this RTI for an address scheme, process-wide: afterwards `RtiAmbassador()` reaches it
     /// with an RTI address such as `embedded:` when `scheme` is `embedded`. The scheme is case
-    /// insensitive, and its registration replaces the one it had. The registration keeps the RTI alive
+    /// insensitive; this registration replaces any earlier one of the scheme, and keeps the RTI alive
     /// until `unregister` removes it.
     fn register(&self, py: Python<'_>, scheme: &str) {
         // The registration it replaces is released here, possibly the last reference to another RTI.
