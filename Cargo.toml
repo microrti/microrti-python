@@ -1,7 +1,7 @@
 [package]
 name = "microrti-python"
 description = "Python bindings for the MicroRTI federate client (HLA 4: IEEE 1516.1-2025 interface, IEEE 1516.2-2025 data encoding)."
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 rust-version = "1.88"
 license = "Apache-2.0"
@@ -17,9 +17,9 @@ crate-type = ["cdylib"]
 # `test-util` gives the scripted link `MockLink`, on which the tests play the RTI (`_MockLink` of
 # `microrti._native`). The package needs nothing else of it, and keeps it because the release runs the tests
 # on the very wheels it publishes (README.md, Development).
-microrti-client = { version = "0.7.1", features = ["fedpro", "embedded", "test-util"] }
-microrti-encoding = { version = "0.7.1", features = ["fom"] }
-microrti-fom = "0.7.1"
+microrti-client = { version = "0.7.2", features = ["fedpro", "embedded", "test-util"] }
+microrti-encoding = { version = "0.7.2", features = ["fom"] }
+microrti-fom = "0.7.2"
 pyo3 = { version = "0.30", features = ["abi3-py311", "multiple-pymethods"] }
 
 [lints.rust]

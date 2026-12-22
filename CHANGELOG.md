@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-22
+
+On top of the MicroRTI Rust crates 0.7.2 (they were 0.7.1), whose changelog says more: among others,
+a logical time or lookahead of another representation than the federation execution's now goes to the RTI
+as no time at all, and the RTI raises the exception that applies (1.6), instead of a refusal by the library.
+
 ### Changed
 
 - The release runs the test suite on each of the four Linux wheels too, in its PyPA image, with Python

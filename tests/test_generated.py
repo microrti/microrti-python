@@ -154,8 +154,12 @@ def test_plain_numbers_are_logical_times_of_the_federation() -> None:
     rti.time_advance_request(2.5)
     rti.enable_time_regulation(0.5)
     assert len(link.take_requests()) == 3
+    # A time of the other representation goes to the RTI as no time at all, and the RTI raises the
+    # exception that applies (1.6): here the scripted RTI refuses it.
+    link.push_exception("InvalidLogicalTime", "not a time of the federation execution")
     with pytest.raises(microrti.InvalidLogicalTime):
         rti.time_advance_request(microrti.HLAinteger64Time(2))
+    assert link.take_requests() == ["TimeAdvanceRequestRequest"]
     with pytest.raises(TypeError, match="argument 'time'"):
         rti.time_advance_request(True)
     rti.resign_federation_execution(microrti.ResignAction.NO_ACTION)
@@ -338,8 +342,10 @@ def test_every_service_of_the_rust_client_has_its_python_method() -> None:
     )
     constructors = {"new", "with_connectors", "with_connector", "with_link", "downgrade"}
     # For bindings that encode the Federate Protocol messages themselves: this package invokes the typed
-    # services (the generated methods and Connect) and receives callbacks decoded into their classes.
-    raw = {"call_raw", "connect_raw"}
+    # services (the generated methods, Connect and Join) and receives callbacks decoded into their classes,
+    # so it joins only the two standardized time implementations and has no use for the name of the time
+    # implementation a raw callback is to be decoded with.
+    raw = {"call_raw", "connect_raw", "join_raw", "callback_time_implementation_name"}
     assert raw <= set(public)
     rust = set(generated) | (set(public) - constructors - raw)
     python = {name for name in dir(RtiAmbassador) if not name.startswith("_")}
