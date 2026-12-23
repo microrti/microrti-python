@@ -115,6 +115,7 @@ ENUMS = [
     "RestoreFailureReason",
 ]  # fmt: skip
 SCALARS = {"string": "String", "bytes": "Bytes", "bool": "bool", "uint32": "u32", "double": "f64"}
+TIMES = ["LogicalTime", "LogicalTimeInterval"]
 BY_VALUE = [*ENUMS, "LogicalTime", "LogicalTimeInterval", "RangeBounds", "bool", "uint32", "double"]
 
 # Services implemented by hand in src/ambassador.rs.
@@ -220,7 +221,8 @@ def python_argument(repeated, proto_type):
         return "Mapping[%s, BytesLike]" % MAPS[proto_type]
     return {
         "string": "str", "bytes": "BytesLike", "bool": "bool", "uint32": "int", "double": "float",
-        "LogicalTime": "LogicalTime | float", "LogicalTimeInterval": "LogicalTimeInterval | float",
+        "LogicalTime": "LogicalTime | float | BytesLike",
+        "LogicalTimeInterval": "LogicalTimeInterval | float | BytesLike",
         "RangeBounds": "RangeBounds | tuple[int, int]",
         "AttributeSetRegionSetPairList": "Iterable[tuple[Iterable[AttributeHandle], Iterable[RegionHandle]]]",
         "FomModule": FOM_ARGUMENT,
@@ -229,7 +231,12 @@ def python_argument(repeated, proto_type):
 
 
 def python_value(repeated, proto_type):
-    """Type annotation of a returned value or of a callback argument."""
+    """Type annotation of a returned value or of a callback argument.
+
+    A logical time is `bytes` in a federation execution whose logical time implementation is the federate's
+    own (`join_raw`). `LogicalTime | Any` leaves that open without asking the other federates to tell the
+    two apart, which `LogicalTime | bytes` would.
+    """
     if repeated:
         return "set[str]"
     if proto_type in HANDLES or proto_type in ENUMS:
@@ -240,10 +247,10 @@ def python_value(repeated, proto_type):
         return "dict[%s, bytes]" % MAPS[proto_type]
     return {
         "string": "str", "bytes": "bytes", "bool": "bool", "uint32": "int", "double": "float",
-        "LogicalTime": "LogicalTime", "LogicalTimeInterval": "LogicalTimeInterval",
+        "LogicalTime": "LogicalTime | Any", "LogicalTimeInterval": "LogicalTimeInterval | Any",
         "RangeBounds": "RangeBounds",
         "MessageRetractionReturn": "MessageRetractionHandle | None",
-        "TimeQueryReturn": "LogicalTime | None",
+        "TimeQueryReturn": "LogicalTime | Any | None",
         "ConveyedRegionSet": "list[dict[DimensionHandle, RangeBounds]]",
         "FederationExecutionInformationSet": "set[FederationExecutionInformation]",
         "FederationExecutionMemberInformationSet": "set[FederationExecutionMemberInformation]",
@@ -276,6 +283,9 @@ class Service:
         assert len(result) <= 1, request
         self.result = (result[0][0], result[0][1]) if result else None
         self.special = request in SPECIAL
+        self.time = next((name for _, ty, name in self.fields if ty in TIMES), None)  # the time argument
+        self.returns_time = self.result is not None and self.result[1] in [*TIMES, "TimeQueryReturn"]
+        assert not (self.time and self.returns_time), request
         for _, _, name in self.fields:
             assert not keyword.iskeyword(name), name
 
@@ -324,20 +334,40 @@ def wrap(prefix, items, suffix, indent, limit=108):
 # ---------------------------------------------------------------------------------------------------------
 
 
+def raw_call(s, indent):
+    """The exchange of the message of a service whose logical times are bytes, see src/raw.rs."""
+    message = camel(s.request)
+    # The names of prost: the argument names are those of the message, `rust_argument` reads them.
+    fields = ", ".join("%s: %s.to_wire()" % (name, name) for _, _, name in s.fields)
+    assert not any(name in ARGUMENT_NAMES.values() for _, _, name in s.fields), s.request
+    read = "FromWire::from_wire(response.result)" if s.result else "Ok(())"
+    return [
+        indent + "let request = Call::%s(proto::%s { %s });" % (message, message, fields),
+        indent + "raw::call(rti, request, |reply| match reply {",
+        indent + "    Reply::%s(%s) => Some(%s)," % (camel(s.base + "Response"), "response" if s.result else "_", read),
+        indent + "    _ => None,",
+        indent + "})",
+    ]
+
+
 def gen_services_rs(services):
     out = [RUST_HEADER]
     out.append("//! The generated service methods of the Python `RtiAmbassador`, one per `CallRequest` alternative")
     out.append("//! (12.13.3.1). Each method reads its arguments while attached to the interpreter, detaches for")
-    out.append("//! the call into the Rust client, and converts the result.")
+    out.append("//! the call into the Rust client, and converts the result. In a federation execution whose logical")
+    out.append("//! time implementation is the federate's own, the services with a logical time exchange their message")
+    out.append("//! themselves (`raw.rs`): its times are bytes there.")
     out.append("")
     out.append("use std::collections::BTreeSet;")
     out.append("")
     out.append("use microrti_client as client;")
+    out.append("use microrti_client::proto::{self, call_request::CallRequest as Call, call_response::CallResponse as Reply};")
     out.append("use pyo3::prelude::*;")
     out.append("")
     out.append("use crate::ambassador::RtiAmbassador;")
     out.append("use crate::convert::{ToPy, arg};")
     out.append("use crate::errors::rti_err;")
+    out.append("use crate::raw::{self, FromWire, Time, ToWire};")
     clause = None
     for s in services:
         if s.special:
@@ -366,6 +396,8 @@ def gen_services_rs(services):
         call = []
         for rep, ty, name in s.fields:
             rust, by_reference = rust_argument(rep, ty)
+            if name == s.time:
+                rust = "Time<%s>" % rust
             if name in defaults:
                 out.append("        let %s: %s = match %s {" % (name, rust, name))
                 out.append("            Some(value) => arg(value, \"%s\", &cx)?," % name)
@@ -375,7 +407,24 @@ def gen_services_rs(services):
                 out.append("        let %s: %s = arg(%s, \"%s\", &cx)?;" % (name, rust, name, name))
             call.append(("&" if by_reference else "") + name)
         out.append("        let rti = self.rti();")
-        out.append("        let result = py.detach(|| rti.%s(%s));" % (s.method, ", ".join(call)))
+        typed = "rti.%s(%s)" % (s.method, ", ".join(call))
+        if s.time:
+            out.append("        let result = py.detach(|| match %s {" % s.time)
+            out.append("            Time::Typed(%s) => %s," % (s.time, typed))
+            out.append("            Time::Raw(%s) => {" % s.time)
+            out += raw_call(s, "                ")
+            out.append("            }")
+            out.append("        });")
+        else:
+            if s.returns_time:
+                rust = {"TimeQueryReturn": "Option<client::Bytes>"}.get(s.result[1], "client::Bytes")
+                out.append("        if self.cx().foreign_time {")
+                out.append("            let result: client::RtiResult<%s> = py.detach(|| {" % rust)
+                out += raw_call(s, "                ")
+                out.append("            });")
+                out.append("            return result.map_err(|error| rti_err(py, error))?.to_py(py);")
+                out.append("        }")
+            out.append("        let result = py.detach(|| %s);" % typed)
         out.append("        result.map_err(|error| rti_err(py, error))?.to_py(py)")
         out.append("    }")
     out.append("}")
@@ -421,29 +470,47 @@ def gen_callbacks_rs(callbacks):
     out.append("")
     out.append("use microrti_client as client;")
     out.append("use microrti_client::Callback;")
+    out.append("use microrti_client::proto::{self, callback_request::CallbackRequest as WireCallback};")
     out.append("use pyo3::prelude::*;")
     out.append("use pyo3::types::PyTuple;")
     out.append("")
     out.append("use crate::convert::{ToPy, python_class};")
+    out.append("use crate::raw::Times;")
     out.append("use crate::sample;")
     out.append("")
-    out.append("/// Builds the Python value of a callback.")
+    out.append("/// Builds the Python value of a callback; `times` has its logical times when they are bytes.")
     out.append("///")
     out.append("/// The match has no wildcard arm and every pattern names all the fields: a callback or a callback")
     out.append("/// argument of the Rust client that this binding does not know does not compile.")
-    out.append("pub fn callback_to_py(py: Python<'_>, callback: Callback) -> PyResult<Py<PyAny>> {")
+    out.append("pub fn callback_to_py(py: Python<'_>, callback: Callback, mut times: Times) -> PyResult<Py<PyAny>> {")
     out.append("    let (class, arguments): (&str, Vec<Py<PyAny>>) = match callback {")
     for c in callbacks:
         names = [f[2] for f in c.fields]
         if names:
             pattern = "Callback::%s { %s }" % (c.variant, ", ".join(names))
-            values = ", ".join("%s.to_py(py)?" % name for name in names)
+            values = ", ".join(
+                "times.next(py, %s)?" % f[2] if f[1] == "LogicalTime" else "%s.to_py(py)?" % f[2] for f in c.fields
+            )
             out += wrap("%s => (" % pattern, ["\"%s\"" % c.variant, "vec![%s]" % values], "),", "        ")
         else:
             out.append("        Callback::%s => (\"%s\", Vec::new())," % (c.variant, c.variant))
     out.append("    };")
     out.append("    let class = python_class(py, \"microrti.callbacks\", class)?;")
     out.append("    Ok(class.call1(PyTuple::new(py, arguments)?)?.unbind())")
+    out.append("}")
+    out.append("")
+    out.append("/// The logical times a callback request carries, in the order of the arguments of the callback.")
+    out.append("pub fn logical_times(request: &mut proto::CallbackRequest) -> Vec<&mut proto::LogicalTime> {")
+    out.append("    let times = match request.callback_request.as_mut() {")
+    for c in callbacks:
+        times = [f[2] for f in c.fields if f[1] == "LogicalTime"]
+        assert not any(f[3] for f in c.fields if f[1] == "LogicalTime"), "an optional time: change src/raw.rs"
+        if times:
+            fields = ", ".join("message.%s.as_mut()" % name for name in times)
+            out.append("        Some(WireCallback::%s(message)) => vec![%s]," % (c.variant, fields))
+    out.append("        _ => Vec::new(),")
+    out.append("    };")
+    out.append("    times.into_iter().flatten().collect()")
     out.append("}")
     out.append("")
     out.append("/// One value of every callback, in the order of the `CallbackRequest` alternatives.")
@@ -577,7 +644,7 @@ def gen_federate_py(callbacks):
     out.append("")
     out.append("from __future__ import annotations")
     out.append("")
-    out.append("from typing import TYPE_CHECKING")
+    out.append("from typing import TYPE_CHECKING, Any")
     out.append("")
     out += value_imports(body, ["from .callbacks import Callback"])
     out.append("")

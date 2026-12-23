@@ -25,14 +25,17 @@ __all__ = [
     "LogicalTime",
     "LogicalTimeInterval",
     "RangeBounds",
+    "RawJoinResult",
     "TimeKind",
 ]
 
 LogicalTime: TypeAlias = HLAinteger64Time | HLAfloat64Time
-"""A logical time of one of the two standardized representations (12.4)."""
+"""A logical time of one of the two standardized representations (12.4). In a federation execution of
+another logical time implementation, joined with `RtiAmbassador.join_raw`, a logical time is `bytes`."""
 
 LogicalTimeInterval: TypeAlias = HLAinteger64Interval | HLAfloat64Interval
-"""A logical time interval of one of the two standardized representations (12.4)."""
+"""A logical time interval of one of the two standardized representations (12.4); `bytes` where a logical
+time is."""
 
 
 class TimeKind(enum.Enum):
@@ -107,6 +110,19 @@ class JoinResult(NamedTuple):
     """Name of the logical time implementation of the federation execution."""
     time_kind: TimeKind
     """The same information as a `TimeKind`."""
+
+
+class RawJoinResult(NamedTuple):
+    """Result of Join Federation Execution (4.11) by `RtiAmbassador.join_raw`. An extension of the library."""
+
+    federate_handle: FederateHandle
+    """Handle of the joined federate."""
+    logical_time_implementation_name: str
+    """Name of the logical time implementation of the federation execution, as the RTI gave it;
+    `HLAfloat64Time` for the empty name (4.5.1)."""
+    time_kind: TimeKind | None
+    """The implementation as a `TimeKind` when it is one of the two standardized ones; `None` for another
+    one, whose logical times are `bytes` for the federate to encode and decode."""
 
 
 class FederationExecutionInformation(NamedTuple):

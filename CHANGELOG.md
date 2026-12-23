@@ -6,6 +6,26 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- `RtiAmbassador.join_raw(federate_type, federation_name, *, federate_name=None,
+  additional_fom_modules=None)`: Join Federation Execution (4.11) whatever the logical time implementation
+  of the federation execution, also one that the federates provide (4.1.5). It returns a `RawJoinResult`,
+  whose `time_kind` is `None` for such an implementation. The logical times and intervals are then
+  `bytes`, in the thirteen services that take one, the four queries that return one and the nine callbacks
+  that carry one. The four Joins of the standard raise `CouldNotCreateLogicalTimeFactory` as before. An
+  extension of MicroRTI, as in the Rust client.
+- `RtiAmbassador.callback_time_implementation_name()`: the name of the logical time implementation the
+  times of a callback are in, also after a resignation. An extension of MicroRTI.
+
+### Changed
+
+- The type stubs give the logical times of results and callbacks as `LogicalTime | Any`, and accept
+  `bytes` as a logical time argument. Annotations written for `LogicalTime` stay valid.
+- `bytes` given as a logical time by a federate that is not joined go to the RTI, which raises
+  `FederateNotExecutionMember` (`NotConnected` without a connection), where they were a `TypeError`. In a
+  federation execution of a standardized implementation they still are one.
+
 ## [0.6.2] - 2026-12-23
 
 On top of the MicroRTI Rust crates 0.7.3 (they were 0.7.2), whose changelog says more: the fixes are in

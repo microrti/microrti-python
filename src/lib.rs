@@ -7,6 +7,7 @@
 //! * `federate.rs`: the federate ambassador that carries callbacks from the Rust client into Python;
 //! * `convert.rs`, `handles.rs`, `time.rs`, `types.rs`, `errors.rs`: values, handles, logical times,
 //!   argument classes and exceptions;
+//! * `raw.rs`: logical times as bytes, for a logical time implementation of the federate's own;
 //! * `embedded.rs`: the in-process RTI; `encoding.rs`: HLA data encoding;
 //! * `generated_*.rs`: written by `tools/gen_python.py` from the protobuf files in `proto/`.
 
@@ -21,6 +22,7 @@ mod generated_enums;
 mod generated_services;
 mod handles;
 mod mock;
+mod raw;
 mod sample;
 mod time;
 mod types;

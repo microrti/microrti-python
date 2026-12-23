@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use microrti_client as client;
-use microrti_client::{CallbackModel, EvokeOutcome};
+use microrti_client::{CallbackModel, EvokeOutcome, ExceptionKind};
 use pyo3::gc::{PyTraverseError, PyVisit};
 use pyo3::prelude::*;
 
@@ -39,6 +39,25 @@ impl ToPy for Evoked {
 /// The time left until `deadline`; without end for `None`, a deadline too far to be represented.
 fn left(deadline: Option<Instant>, now: Instant) -> Duration {
     deadline.map_or(Duration::MAX, |deadline| deadline.saturating_duration_since(now))
+}
+
+/// The arguments of Join Federation Execution: federate name, federate type, federation name, modules.
+type JoinArguments = (Option<String>, String, String, Option<Vec<client::FomModule>>);
+
+/// Reads the arguments of Join Federation Execution.
+fn join_arguments(
+    federate_name: Option<&Bound<'_, PyAny>>,
+    federate_type: &Bound<'_, PyAny>,
+    federation_name: &Bound<'_, PyAny>,
+    additional_fom_modules: Option<&Bound<'_, PyAny>>,
+) -> PyResult<JoinArguments> {
+    let cx = Cx::default();
+    Ok((
+        federate_name.map(|value| arg(value, "federate_name", &cx)).transpose()?,
+        arg(federate_type, "federate_type", &cx)?,
+        arg(federation_name, "federation_name", &cx)?,
+        additional_fom_modules.map(|value| arg(value, "additional_fom_modules", &cx)).transpose()?,
+    ))
 }
 
 /// The Rust ambassador. Dropping it may join the delivery thread, which may be waiting for the
@@ -90,7 +109,12 @@ impl RtiAmbassador {
 
     /// The context of argument conversions: the time representation of the joined federation execution.
     pub fn cx(&self) -> Cx {
-        Cx { time: self.rti().time_kind().ok() }
+        match self.rti().time_kind() {
+            Ok(kind) => Cx { time: Some(kind), foreign_time: false },
+            Err(error) => {
+                Cx { time: None, foreign_time: error.kind == ExceptionKind::CouldNotCreateLogicalTimeFactory }
+            }
+        }
     }
 
     fn origin(&self, py: Python<'_>) -> Option<Py<RtiAmbassador>> {
@@ -145,16 +169,12 @@ impl RtiAmbassador {
         let credentials: Option<client::Credentials> =
             credentials.map(|value| arg(value, "credentials", &cx)).transpose()?;
         let slot = Slot::new(target);
-        let federate = PyFederate::new(Arc::clone(&slot));
         let rti = self.rti();
-        let result = py.detach(|| match (&configuration, &credentials) {
-            (None, None) => rti.connect(federate, model),
-            (None, Some(credentials)) => rti.connect_with_credentials(federate, model, credentials),
-            (Some(configuration), None) => rti.connect_with_configuration(federate, model, configuration),
-            (Some(configuration), Some(credentials)) => {
-                rti.connect_with_configuration_and_credentials(federate, model, configuration, credentials)
-            }
-        });
+        // A raw federate ambassador, so that `join_raw` may join a federation execution whose logical time
+        // implementation is the federate's own; `PyFederate` decodes the callbacks.
+        let federate = PyFederate::new(Arc::clone(&slot), Some(rti.downgrade()));
+        let result =
+            py.detach(|| rti.connect_raw(federate, model, configuration.as_ref(), credentials.as_ref()));
         let result = result.map_err(|error| rti_err(py, error))?;
         self.set_slot(py, slot);
         result.to_py(py)
@@ -168,12 +188,8 @@ impl RtiAmbassador {
         federation_name: &Bound<'_, PyAny>,
         additional_fom_modules: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Py<PyAny>> {
-        let cx = Cx::default();
-        let name: Option<String> = federate_name.map(|value| arg(value, "federate_name", &cx)).transpose()?;
-        let federate_type: String = arg(federate_type, "federate_type", &cx)?;
-        let federation: String = arg(federation_name, "federation_name", &cx)?;
-        let modules: Option<Vec<client::FomModule>> =
-            additional_fom_modules.map(|value| arg(value, "additional_fom_modules", &cx)).transpose()?;
+        let (name, federate_type, federation, modules) =
+            join_arguments(federate_name, federate_type, federation_name, additional_fom_modules)?;
         let rti = self.rti();
         let result = py.detach(|| match (&name, &modules) {
             (None, None) => rti.join_federation_execution(&federate_type, &federation),
@@ -329,9 +345,24 @@ impl RtiAmbassador {
 
     /// The time representation of the joined federation execution.
     ///
-    /// Raises `NotConnected` or `FederateNotExecutionMember`.
+    /// Raises `NotConnected` or `FederateNotExecutionMember`, and `CouldNotCreateLogicalTimeFactory` when
+    /// `join_raw` joined a federation execution whose logical time implementation is none of the two
+    /// standardized ones: its logical times are `bytes`.
     fn time_kind(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         self.rti().time_kind().map_err(|error| rti_err(py, error))?.to_py(py)
+    }
+
+    /// The name of the logical time implementation (4.1.5) the logical times of a callback are in. An
+    /// extension of the library, not a service of the standard.
+    ///
+    /// Invoked by a callback, on the thread executing it, it names the implementation of that callback,
+    /// also when it was sent before Resign Federation Execution and arrives after it, or when another
+    /// thread joins meanwhile. Elsewhere it names the implementation of the latest successful Join of the
+    /// connection; `None` before the first one and without a connection. With a name other than
+    /// `HLAinteger64Time` and `HLAfloat64Time`, the times of the callback are `bytes` (see `join_raw`).
+    fn callback_time_implementation_name(&self, py: Python<'_>) -> Option<String> {
+        let rti = self.rti();
+        py.detach(|| rti.callback_time_implementation_name())
     }
 
     /// Another handle of the same ambassador (same connection, same federate) whose services wait at
@@ -514,6 +545,40 @@ impl RtiAmbassador {
         additional_fom_modules: &Bound<'_, PyAny>,
     ) -> PyResult<Py<PyAny>> {
         self.join_impl(py, Some(federate_name), federate_type, federation_name, Some(additional_fom_modules))
+    }
+
+    /// Join Federation Execution service (4.11) whatever the logical time implementation of the federation
+    /// execution: it may be one of the federate's own (4.1.5). An extension of the library, not a service
+    /// of the standard; the wire message is the alternative of Join that carries the arguments given.
+    ///
+    /// The `RawJoinResult` names the implementation. When it is one of the two standardized ones,
+    /// `time_kind` is set and everything is as after `join_federation_execution`. Otherwise `time_kind` is
+    /// `None`, and the logical times and intervals of this federation execution are `bytes` encoded as the
+    /// implementation defines (12.13.3.3 f), carried without being read: in the arguments and results of
+    /// the services and in the arguments of the callbacks. The federate encodes and decodes them. Every
+    /// other service works as usual. A plain number is a `TypeError` then; a time of a standardized
+    /// implementation goes to the RTI as no time at all, for it to raise `InvalidLogicalTime` or
+    /// `InvalidLookahead`.
+    ///
+    /// The exceptions are those of `join_federation_execution`, except that no implementation raises
+    /// `CouldNotCreateLogicalTimeFactory`: a federate that cannot use the one it got resigns.
+    #[pyo3(signature = (
+        federate_type, federation_name, *, federate_name = None, additional_fom_modules = None
+    ))]
+    fn join_raw(
+        &self,
+        py: Python<'_>,
+        federate_type: &Bound<'_, PyAny>,
+        federation_name: &Bound<'_, PyAny>,
+        federate_name: Option<&Bound<'_, PyAny>>,
+        additional_fom_modules: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Py<PyAny>> {
+        let (name, federate_type, federation, modules) =
+            join_arguments(federate_name, federate_type, federation_name, additional_fom_modules)?;
+        let rti = self.rti();
+        let result =
+            py.detach(|| rti.join_raw(name.as_deref(), &federate_type, &federation, modules.as_deref()));
+        result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
 
     /// Resign Federation Execution service (4.12); wire message `ResignFederationExecutionRequest`.

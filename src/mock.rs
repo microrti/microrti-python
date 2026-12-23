@@ -5,15 +5,18 @@ use std::sync::Arc;
 
 use microrti_client as client;
 use microrti_client::proto;
+use microrti_client::proto::call_request::CallRequest as Call;
+use microrti_client::proto::call_response::CallResponse as Reply;
 use microrti_client::proto::callback_request::CallbackRequest as WireCallback;
 use microrti_client::proto::callback_response::CallbackResponse as CallbackReply;
-use microrti_client::testing::MockLink;
-use microrti_client::{FederateAmbassador, request_name};
+use microrti_client::testing::{MockLink, default_reply};
+use microrti_client::{Bytes, request_name};
 use pyo3::prelude::*;
 
 use crate::ambassador::RtiAmbassador;
 use crate::federate::{PyFederate, Slot, callback_target};
-use crate::generated_callbacks::{callback_to_py, sample_callbacks};
+use crate::generated_callbacks::{callback_to_py, logical_times, sample_callbacks};
+use crate::raw::Times;
 
 /// A scripted link that answers every call with an empty success response and records the requests.
 #[pyclass(frozen, module = "microrti._native")]
@@ -34,6 +37,45 @@ impl _MockLink {
     /// Removes and returns the names of the wire messages of the requests received so far.
     fn take_requests(&self) -> Vec<&'static str> {
         self.0.take_requests().iter().map(request_name).collect()
+    }
+
+    /// Removes and returns the requests received so far, printed with every field.
+    fn take_printed_requests(&self) -> Vec<String> {
+        self.0.take_requests().iter().map(|request| format!("{request:?}")).collect()
+    }
+
+    /// From now on, every Join names `logical_time_implementation_name`, the queries of a logical time or
+    /// lookahead answer `time` (`None`: not defined, or missing where that is not allowed) and the timed
+    /// messages have the retraction handle `00 07`, or none for `None`.
+    fn use_time(&self, logical_time_implementation_name: String, time: Option<Vec<u8>>) {
+        let time = time.map(Bytes::from);
+        self.0.set_responder(move |request| {
+            Some(reply_in_time(request, &logical_time_implementation_name, time.as_ref()))
+        });
+    }
+
+    /// Queues one sample of every callback with a logical time as if the RTI had sent it, and returns
+    /// their names. The logical times are `time` followed by 1, for a second one of the same callback by 2.
+    fn push_timed_callbacks(&self, time: Vec<u8>) -> Vec<&'static str> {
+        let mut pushed = Vec::new();
+        for callback in sample_callbacks() {
+            let mut request = callback.encode();
+            let times = logical_times(&mut request);
+            if times.is_empty() {
+                continue;
+            }
+            for (field, number) in times.into_iter().zip(1..) {
+                field.data = time.iter().copied().chain([number]).collect();
+            }
+            pushed.push(callback.name());
+            self.0.push_raw_callback(request);
+        }
+        pushed
+    }
+
+    /// Queues a Time Advance Grant without its logical time, which Annex D does not allow.
+    fn push_grant_without_time(&self) {
+        self.0.push_callback(WireCallback::TimeAdvanceGrant(proto::TimeAdvanceGrant { time: None }));
     }
 
     /// Scripts an exception as the response to the next call.
@@ -74,10 +116,49 @@ impl _MockLink {
     }
 }
 
+/// The default response of the scripted link, its logical times and their implementation replaced.
+fn reply_in_time(request: &Call, implementation: &str, time: Option<&Bytes>) -> Reply {
+    let mut reply = default_reply(request);
+    let retraction = || proto::MessageRetractionReturn {
+        retraction_handle_is_valid: time.is_some(),
+        message_retraction_handle: time
+            .map(|_| proto::MessageRetractionHandle { data: Bytes::from_static(&[0, 7]) }),
+    };
+    let logical_time = || time.map(|data| proto::LogicalTime { data: data.clone() });
+    let query =
+        || proto::TimeQueryReturn { logical_time_is_valid: time.is_some(), logical_time: logical_time() };
+    macro_rules! name_implementation {
+        ($response:expr) => {
+            if let Some(result) = $response.result.as_mut() {
+                result.logical_time_implementation_name = implementation.to_owned();
+            }
+        };
+    }
+    match &mut reply {
+        Reply::JoinFederationExecutionResponse(response) => name_implementation!(response),
+        Reply::JoinFederationExecutionWithModulesResponse(response) => name_implementation!(response),
+        Reply::JoinFederationExecutionWithNameResponse(response) => name_implementation!(response),
+        Reply::JoinFederationExecutionWithNameAndModulesResponse(response) => name_implementation!(response),
+        Reply::QueryGaltResponse(response) => response.result = Some(query()),
+        Reply::QueryLitsResponse(response) => response.result = Some(query()),
+        Reply::QueryLogicalTimeResponse(response) => response.result = logical_time(),
+        Reply::QueryLookaheadResponse(response) => {
+            response.result = time.map(|data| proto::LogicalTimeInterval { data: data.clone() });
+        }
+        Reply::UpdateAttributeValuesWithTimeResponse(response) => response.result = Some(retraction()),
+        Reply::SendInteractionWithTimeResponse(response) => response.result = Some(retraction()),
+        Reply::SendDirectedInteractionWithTimeResponse(response) => response.result = Some(retraction()),
+        Reply::DeleteObjectInstanceWithTimeResponse(response) => response.result = Some(retraction()),
+        Reply::SendInteractionWithRegionsAndTimeResponse(response) => response.result = Some(retraction()),
+        _ => {}
+    }
+    reply
+}
+
 /// One Python value of every callback, in the order of the `CallbackRequest` alternatives.
 #[pyfunction]
 fn _sample_callbacks(py: Python<'_>) -> PyResult<Vec<Py<PyAny>>> {
-    sample_callbacks().into_iter().map(|callback| callback_to_py(py, callback)).collect()
+    sample_callbacks().into_iter().map(|callback| callback_to_py(py, callback, Times::default())).collect()
 }
 
 /// Delivers one sample of every callback to `federate_ambassador` the way the Rust client does, from a
@@ -87,12 +168,12 @@ fn _deliver_sample_callbacks(
     py: Python<'_>,
     federate_ambassador: &Bound<'_, PyAny>,
 ) -> PyResult<Vec<Option<String>>> {
-    let mut federate = PyFederate::new(Slot::new(callback_target(federate_ambassador)?));
+    let federate = PyFederate::new(Slot::new(callback_target(federate_ambassador)?), None);
     let outcomes = py.detach(move || {
         std::thread::spawn(move || {
             sample_callbacks()
                 .into_iter()
-                .map(|callback| federate.handle_callback(callback).err().map(|error| error.message))
+                .map(|callback| federate.handle(callback, Times::default()).err().map(|error| error.message))
                 .collect::<Vec<_>>()
         })
         .join()

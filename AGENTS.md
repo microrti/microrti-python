@@ -15,6 +15,7 @@ callbacks into Python and keeps the interpreter lock out of the way.
 | `src/ambassador.rs` | the Python `RtiAmbassador`: Connect, Disconnect, Join, Resign, callback delivery |
 | `src/federate.rs` | the federate ambassador given to the Rust client: calls Python, turns exceptions into failed callbacks |
 | `src/convert.rs`, `handles.rs`, `time.rs`, `types.rs`, `errors.rs` | values, handles, logical times, argument classes, exceptions |
+| `src/raw.rs` | logical times as `bytes`, for a logical time implementation of the federate's own (`join_raw`) |
 | `src/embedded.rs`, `src/encoding.rs` | the in-process RTI, the FOM-driven codec |
 | `src/mock.rs`, `src/sample.rs` | test support exported with a leading underscore, kept in the published wheels |
 | `src/generated_*.rs`, `python/microrti/_enums.py`, `_federate.py`, `callbacks.py`, `_native.pyi`, `tests/generated_meta.py` | **generated** by `tools/gen_python.py` |

@@ -2,16 +2,20 @@
 
 //! The generated service methods of the Python `RtiAmbassador`, one per `CallRequest` alternative
 //! (12.13.3.1). Each method reads its arguments while attached to the interpreter, detaches for
-//! the call into the Rust client, and converts the result.
+//! the call into the Rust client, and converts the result. In a federation execution whose logical
+//! time implementation is the federate's own, the services with a logical time exchange their message
+//! themselves (`raw.rs`): its times are bytes there.
 
 use std::collections::BTreeSet;
 
 use microrti_client as client;
+use microrti_client::proto::{self, call_request::CallRequest as Call, call_response::CallResponse as Reply};
 use pyo3::prelude::*;
 
 use crate::ambassador::RtiAmbassador;
 use crate::convert::{ToPy, arg};
 use crate::errors::rti_err;
+use crate::raw::{self, FromWire, Time, ToWire};
 
 // ---- Clause 4: federation management ----
 
@@ -269,9 +273,22 @@ impl RtiAmbassador {
     ) -> PyResult<Py<PyAny>> {
         let cx = self.cx();
         let label: String = arg(label, "label", &cx)?;
-        let time: client::LogicalTime = arg(time, "time", &cx)?;
+        let time: Time<client::LogicalTime> = arg(time, "time", &cx)?;
         let rti = self.rti();
-        let result = py.detach(|| rti.request_federation_save_with_time(&label, time));
+        let result = py.detach(|| match time {
+            Time::Typed(time) => rti.request_federation_save_with_time(&label, time),
+            Time::Raw(time) => {
+                let request =
+                    Call::RequestFederationSaveWithTimeRequest(proto::RequestFederationSaveWithTimeRequest {
+                        label: label.to_wire(),
+                        time: time.to_wire(),
+                    });
+                raw::call(rti, request, |reply| match reply {
+                    Reply::RequestFederationSaveWithTimeResponse(_) => Some(Ok(())),
+                    _ => None,
+                })
+            }
+        });
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
 
@@ -843,15 +860,30 @@ impl RtiAmbassador {
         let attribute_values: client::AttributeHandleValueMap =
             arg(attribute_values, "attribute_values", &cx)?;
         let user_supplied_tag: Vec<u8> = arg(user_supplied_tag, "user_supplied_tag", &cx)?;
-        let time: client::LogicalTime = arg(time, "time", &cx)?;
+        let time: Time<client::LogicalTime> = arg(time, "time", &cx)?;
         let rti = self.rti();
-        let result = py.detach(|| {
-            rti.update_attribute_values_with_time(
+        let result = py.detach(|| match time {
+            Time::Typed(time) => rti.update_attribute_values_with_time(
                 &object_instance,
                 &attribute_values,
                 &user_supplied_tag,
                 time,
-            )
+            ),
+            Time::Raw(time) => {
+                let request =
+                    Call::UpdateAttributeValuesWithTimeRequest(proto::UpdateAttributeValuesWithTimeRequest {
+                        object_instance: object_instance.to_wire(),
+                        attribute_values: attribute_values.to_wire(),
+                        user_supplied_tag: user_supplied_tag.to_wire(),
+                        time: time.to_wire(),
+                    });
+                raw::call(rti, request, |reply| match reply {
+                    Reply::UpdateAttributeValuesWithTimeResponse(response) => {
+                        Some(FromWire::from_wire(response.result))
+                    }
+                    _ => None,
+                })
+            }
         });
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
@@ -896,10 +928,29 @@ impl RtiAmbassador {
         let parameter_values: client::ParameterHandleValueMap =
             arg(parameter_values, "parameter_values", &cx)?;
         let user_supplied_tag: Vec<u8> = arg(user_supplied_tag, "user_supplied_tag", &cx)?;
-        let time: client::LogicalTime = arg(time, "time", &cx)?;
+        let time: Time<client::LogicalTime> = arg(time, "time", &cx)?;
         let rti = self.rti();
-        let result = py.detach(|| {
-            rti.send_interaction_with_time(&interaction_class, &parameter_values, &user_supplied_tag, time)
+        let result = py.detach(|| match time {
+            Time::Typed(time) => rti.send_interaction_with_time(
+                &interaction_class,
+                &parameter_values,
+                &user_supplied_tag,
+                time,
+            ),
+            Time::Raw(time) => {
+                let request = Call::SendInteractionWithTimeRequest(proto::SendInteractionWithTimeRequest {
+                    interaction_class: interaction_class.to_wire(),
+                    parameter_values: parameter_values.to_wire(),
+                    user_supplied_tag: user_supplied_tag.to_wire(),
+                    time: time.to_wire(),
+                });
+                raw::call(rti, request, |reply| match reply {
+                    Reply::SendInteractionWithTimeResponse(response) => {
+                        Some(FromWire::from_wire(response.result))
+                    }
+                    _ => None,
+                })
+            }
         });
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
@@ -954,16 +1005,33 @@ impl RtiAmbassador {
         let parameter_values: client::ParameterHandleValueMap =
             arg(parameter_values, "parameter_values", &cx)?;
         let user_supplied_tag: Vec<u8> = arg(user_supplied_tag, "user_supplied_tag", &cx)?;
-        let time: client::LogicalTime = arg(time, "time", &cx)?;
+        let time: Time<client::LogicalTime> = arg(time, "time", &cx)?;
         let rti = self.rti();
-        let result = py.detach(|| {
-            rti.send_directed_interaction_with_time(
+        let result = py.detach(|| match time {
+            Time::Typed(time) => rti.send_directed_interaction_with_time(
                 &interaction_class,
                 &object_instance,
                 &parameter_values,
                 &user_supplied_tag,
                 time,
-            )
+            ),
+            Time::Raw(time) => {
+                let request = Call::SendDirectedInteractionWithTimeRequest(
+                    proto::SendDirectedInteractionWithTimeRequest {
+                        interaction_class: interaction_class.to_wire(),
+                        object_instance: object_instance.to_wire(),
+                        parameter_values: parameter_values.to_wire(),
+                        user_supplied_tag: user_supplied_tag.to_wire(),
+                        time: time.to_wire(),
+                    },
+                );
+                raw::call(rti, request, |reply| match reply {
+                    Reply::SendDirectedInteractionWithTimeResponse(response) => {
+                        Some(FromWire::from_wire(response.result))
+                    }
+                    _ => None,
+                })
+            }
         });
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
@@ -999,10 +1067,27 @@ impl RtiAmbassador {
         let cx = self.cx();
         let object_instance: client::ObjectInstanceHandle = arg(object_instance, "object_instance", &cx)?;
         let user_supplied_tag: Vec<u8> = arg(user_supplied_tag, "user_supplied_tag", &cx)?;
-        let time: client::LogicalTime = arg(time, "time", &cx)?;
+        let time: Time<client::LogicalTime> = arg(time, "time", &cx)?;
         let rti = self.rti();
-        let result =
-            py.detach(|| rti.delete_object_instance_with_time(&object_instance, &user_supplied_tag, time));
+        let result = py.detach(|| match time {
+            Time::Typed(time) => {
+                rti.delete_object_instance_with_time(&object_instance, &user_supplied_tag, time)
+            }
+            Time::Raw(time) => {
+                let request =
+                    Call::DeleteObjectInstanceWithTimeRequest(proto::DeleteObjectInstanceWithTimeRequest {
+                        object_instance: object_instance.to_wire(),
+                        user_supplied_tag: user_supplied_tag.to_wire(),
+                        time: time.to_wire(),
+                    });
+                raw::call(rti, request, |reply| match reply {
+                    Reply::DeleteObjectInstanceWithTimeResponse(response) => {
+                        Some(FromWire::from_wire(response.result))
+                    }
+                    _ => None,
+                })
+            }
+        });
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
 
@@ -1415,9 +1500,20 @@ impl RtiAmbassador {
     #[pyo3(signature = (lookahead))]
     fn enable_time_regulation(&self, py: Python<'_>, lookahead: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
         let cx = self.cx();
-        let lookahead: client::LogicalTimeInterval = arg(lookahead, "lookahead", &cx)?;
+        let lookahead: Time<client::LogicalTimeInterval> = arg(lookahead, "lookahead", &cx)?;
         let rti = self.rti();
-        let result = py.detach(|| rti.enable_time_regulation(lookahead));
+        let result = py.detach(|| match lookahead {
+            Time::Typed(lookahead) => rti.enable_time_regulation(lookahead),
+            Time::Raw(lookahead) => {
+                let request = Call::EnableTimeRegulationRequest(proto::EnableTimeRegulationRequest {
+                    lookahead: lookahead.to_wire(),
+                });
+                raw::call(rti, request, |reply| match reply {
+                    Reply::EnableTimeRegulationResponse(_) => Some(Ok(())),
+                    _ => None,
+                })
+            }
+        });
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
 
@@ -1449,9 +1545,20 @@ impl RtiAmbassador {
     #[pyo3(signature = (time))]
     fn time_advance_request(&self, py: Python<'_>, time: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
         let cx = self.cx();
-        let time: client::LogicalTime = arg(time, "time", &cx)?;
+        let time: Time<client::LogicalTime> = arg(time, "time", &cx)?;
         let rti = self.rti();
-        let result = py.detach(|| rti.time_advance_request(time));
+        let result = py.detach(|| match time {
+            Time::Typed(time) => rti.time_advance_request(time),
+            Time::Raw(time) => {
+                let request = Call::TimeAdvanceRequestRequest(proto::TimeAdvanceRequestRequest {
+                    time: time.to_wire(),
+                });
+                raw::call(rti, request, |reply| match reply {
+                    Reply::TimeAdvanceRequestResponse(_) => Some(Ok(())),
+                    _ => None,
+                })
+            }
+        });
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
 
@@ -1459,9 +1566,21 @@ impl RtiAmbassador {
     #[pyo3(signature = (time))]
     fn time_advance_request_available(&self, py: Python<'_>, time: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
         let cx = self.cx();
-        let time: client::LogicalTime = arg(time, "time", &cx)?;
+        let time: Time<client::LogicalTime> = arg(time, "time", &cx)?;
         let rti = self.rti();
-        let result = py.detach(|| rti.time_advance_request_available(time));
+        let result = py.detach(|| match time {
+            Time::Typed(time) => rti.time_advance_request_available(time),
+            Time::Raw(time) => {
+                let request =
+                    Call::TimeAdvanceRequestAvailableRequest(proto::TimeAdvanceRequestAvailableRequest {
+                        time: time.to_wire(),
+                    });
+                raw::call(rti, request, |reply| match reply {
+                    Reply::TimeAdvanceRequestAvailableResponse(_) => Some(Ok(())),
+                    _ => None,
+                })
+            }
+        });
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
 
@@ -1469,9 +1588,20 @@ impl RtiAmbassador {
     #[pyo3(signature = (time))]
     fn next_message_request(&self, py: Python<'_>, time: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
         let cx = self.cx();
-        let time: client::LogicalTime = arg(time, "time", &cx)?;
+        let time: Time<client::LogicalTime> = arg(time, "time", &cx)?;
         let rti = self.rti();
-        let result = py.detach(|| rti.next_message_request(time));
+        let result = py.detach(|| match time {
+            Time::Typed(time) => rti.next_message_request(time),
+            Time::Raw(time) => {
+                let request = Call::NextMessageRequestRequest(proto::NextMessageRequestRequest {
+                    time: time.to_wire(),
+                });
+                raw::call(rti, request, |reply| match reply {
+                    Reply::NextMessageRequestResponse(_) => Some(Ok(())),
+                    _ => None,
+                })
+            }
+        });
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
 
@@ -1479,9 +1609,21 @@ impl RtiAmbassador {
     #[pyo3(signature = (time))]
     fn next_message_request_available(&self, py: Python<'_>, time: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
         let cx = self.cx();
-        let time: client::LogicalTime = arg(time, "time", &cx)?;
+        let time: Time<client::LogicalTime> = arg(time, "time", &cx)?;
         let rti = self.rti();
-        let result = py.detach(|| rti.next_message_request_available(time));
+        let result = py.detach(|| match time {
+            Time::Typed(time) => rti.next_message_request_available(time),
+            Time::Raw(time) => {
+                let request =
+                    Call::NextMessageRequestAvailableRequest(proto::NextMessageRequestAvailableRequest {
+                        time: time.to_wire(),
+                    });
+                raw::call(rti, request, |reply| match reply {
+                    Reply::NextMessageRequestAvailableResponse(_) => Some(Ok(())),
+                    _ => None,
+                })
+            }
+        });
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
 
@@ -1489,9 +1631,19 @@ impl RtiAmbassador {
     #[pyo3(signature = (time))]
     fn flush_queue_request(&self, py: Python<'_>, time: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
         let cx = self.cx();
-        let time: client::LogicalTime = arg(time, "time", &cx)?;
+        let time: Time<client::LogicalTime> = arg(time, "time", &cx)?;
         let rti = self.rti();
-        let result = py.detach(|| rti.flush_queue_request(time));
+        let result = py.detach(|| match time {
+            Time::Typed(time) => rti.flush_queue_request(time),
+            Time::Raw(time) => {
+                let request =
+                    Call::FlushQueueRequestRequest(proto::FlushQueueRequestRequest { time: time.to_wire() });
+                raw::call(rti, request, |reply| match reply {
+                    Reply::FlushQueueRequestResponse(_) => Some(Ok(())),
+                    _ => None,
+                })
+            }
+        });
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
 
@@ -1515,6 +1667,16 @@ impl RtiAmbassador {
     #[pyo3(signature = ())]
     fn query_galt(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let rti = self.rti();
+        if self.cx().foreign_time {
+            let result: client::RtiResult<Option<client::Bytes>> = py.detach(|| {
+                let request = Call::QueryGaltRequest(proto::QueryGaltRequest {});
+                raw::call(rti, request, |reply| match reply {
+                    Reply::QueryGaltResponse(response) => Some(FromWire::from_wire(response.result)),
+                    _ => None,
+                })
+            });
+            return result.map_err(|error| rti_err(py, error))?.to_py(py);
+        }
         let result = py.detach(|| rti.query_galt());
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
@@ -1523,6 +1685,16 @@ impl RtiAmbassador {
     #[pyo3(signature = ())]
     fn query_logical_time(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let rti = self.rti();
+        if self.cx().foreign_time {
+            let result: client::RtiResult<client::Bytes> = py.detach(|| {
+                let request = Call::QueryLogicalTimeRequest(proto::QueryLogicalTimeRequest {});
+                raw::call(rti, request, |reply| match reply {
+                    Reply::QueryLogicalTimeResponse(response) => Some(FromWire::from_wire(response.result)),
+                    _ => None,
+                })
+            });
+            return result.map_err(|error| rti_err(py, error))?.to_py(py);
+        }
         let result = py.detach(|| rti.query_logical_time());
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
@@ -1531,6 +1703,16 @@ impl RtiAmbassador {
     #[pyo3(signature = ())]
     fn query_lits(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let rti = self.rti();
+        if self.cx().foreign_time {
+            let result: client::RtiResult<Option<client::Bytes>> = py.detach(|| {
+                let request = Call::QueryLitsRequest(proto::QueryLitsRequest {});
+                raw::call(rti, request, |reply| match reply {
+                    Reply::QueryLitsResponse(response) => Some(FromWire::from_wire(response.result)),
+                    _ => None,
+                })
+            });
+            return result.map_err(|error| rti_err(py, error))?.to_py(py);
+        }
         let result = py.detach(|| rti.query_lits());
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
@@ -1539,9 +1721,20 @@ impl RtiAmbassador {
     #[pyo3(signature = (lookahead))]
     fn modify_lookahead(&self, py: Python<'_>, lookahead: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
         let cx = self.cx();
-        let lookahead: client::LogicalTimeInterval = arg(lookahead, "lookahead", &cx)?;
+        let lookahead: Time<client::LogicalTimeInterval> = arg(lookahead, "lookahead", &cx)?;
         let rti = self.rti();
-        let result = py.detach(|| rti.modify_lookahead(lookahead));
+        let result = py.detach(|| match lookahead {
+            Time::Typed(lookahead) => rti.modify_lookahead(lookahead),
+            Time::Raw(lookahead) => {
+                let request = Call::ModifyLookaheadRequest(proto::ModifyLookaheadRequest {
+                    lookahead: lookahead.to_wire(),
+                });
+                raw::call(rti, request, |reply| match reply {
+                    Reply::ModifyLookaheadResponse(_) => Some(Ok(())),
+                    _ => None,
+                })
+            }
+        });
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
 
@@ -1549,6 +1742,16 @@ impl RtiAmbassador {
     #[pyo3(signature = ())]
     fn query_lookahead(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let rti = self.rti();
+        if self.cx().foreign_time {
+            let result: client::RtiResult<client::Bytes> = py.detach(|| {
+                let request = Call::QueryLookaheadRequest(proto::QueryLookaheadRequest {});
+                raw::call(rti, request, |reply| match reply {
+                    Reply::QueryLookaheadResponse(response) => Some(FromWire::from_wire(response.result)),
+                    _ => None,
+                })
+            });
+            return result.map_err(|error| rti_err(py, error))?.to_py(py);
+        }
         let result = py.detach(|| rti.query_lookahead());
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }
@@ -1887,16 +2090,33 @@ impl RtiAmbassador {
             arg(parameter_values, "parameter_values", &cx)?;
         let regions: client::RegionHandleSet = arg(regions, "regions", &cx)?;
         let user_supplied_tag: Vec<u8> = arg(user_supplied_tag, "user_supplied_tag", &cx)?;
-        let time: client::LogicalTime = arg(time, "time", &cx)?;
+        let time: Time<client::LogicalTime> = arg(time, "time", &cx)?;
         let rti = self.rti();
-        let result = py.detach(|| {
-            rti.send_interaction_with_regions_and_time(
+        let result = py.detach(|| match time {
+            Time::Typed(time) => rti.send_interaction_with_regions_and_time(
                 &interaction_class,
                 &parameter_values,
                 &regions,
                 &user_supplied_tag,
                 time,
-            )
+            ),
+            Time::Raw(time) => {
+                let request = Call::SendInteractionWithRegionsAndTimeRequest(
+                    proto::SendInteractionWithRegionsAndTimeRequest {
+                        interaction_class: interaction_class.to_wire(),
+                        parameter_values: parameter_values.to_wire(),
+                        regions: regions.to_wire(),
+                        user_supplied_tag: user_supplied_tag.to_wire(),
+                        time: time.to_wire(),
+                    },
+                );
+                raw::call(rti, request, |reply| match reply {
+                    Reply::SendInteractionWithRegionsAndTimeResponse(response) => {
+                        Some(FromWire::from_wire(response.result))
+                    }
+                    _ => None,
+                })
+            }
         });
         result.map_err(|error| rti_err(py, error))?.to_py(py)
     }

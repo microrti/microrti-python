@@ -179,13 +179,53 @@ its clause in the standard. Arguments and results:
 | handle sets | any iterable in, `set` out |
 | attribute and parameter values | `dict` of handle to `bytes` |
 | user-supplied tag | `bytes`; may be left out when it is the last argument |
-| logical time | `HLAinteger64Time`, `HLAfloat64Time`, `HLAinteger64Interval`, `HLAfloat64Interval`; a plain `int` or `float` is accepted in arguments and takes the representation of the joined federation execution |
+| logical time | `HLAinteger64Time`, `HLAfloat64Time`, `HLAinteger64Interval`, `HLAfloat64Interval`; a plain `int` or `float` is accepted in arguments and takes the representation of the joined federation execution; `bytes` for another logical time implementation (see [below](#other-logical-time-implementations)) |
 | enumerations | `enum.Enum` classes: `ResignAction.DELETE_OBJECTS`, `OrderType.TIMESTAMP`... |
 | FOM modules | `FomModule.file(path)`, `.content(name, text)`, `.compressed(zip)`, `.url(url)`; a path alone means a file, whose content is sent; a `.url` is read by the RTI on its own host (see [below](#fom-modules-named-by-url)) |
 | optional results | `None` when the RTI has no value (`query_galt`, the retraction handle of a sent message) |
 | exceptions | one class per exception of the standard (`microrti.ObjectInstanceNotKnown`...), all subclasses of `microrti.RtiError`; `str(error)` is the detail message |
 
 An argument of the wrong type is a `TypeError` that names the argument.
+
+### Other logical time implementations
+
+A federation execution may use a logical time implementation other than `HLAinteger64Time` and
+`HLAfloat64Time`, one that its federates provide (4.1.5), when its RTI allows it. The `microrti` server and
+`EmbeddedRti` do not: they create federation executions of the two standardized ones only. `join_raw`
+joins one, where the four Joins of the standard raise `CouldNotCreateLogicalTimeFactory`. Its logical
+times and intervals are then `bytes`, which your code encodes and decodes as the implementation defines;
+the services and the callbacks stay the same:
+
+```py
+import struct
+
+from microrti import CallbackModel, FederateAmbassador, RtiAmbassador
+
+
+def encode_time(seconds: int, nanoseconds: int = 0) -> bytes:  # as "ExampleSecondsTime" defines it
+    return struct.pack(">qI", seconds, nanoseconds)
+
+
+class Clock(FederateAmbassador):
+    def time_advance_grant(self, time):
+        print("granted", struct.unpack(">qI", time))
+
+
+rti = RtiAmbassador()
+rti.connect(Clock(), CallbackModel.EVOKED, "tcp://rti.example")
+joined = rti.join_raw("clock", "Calendar", federate_name="clock-1")
+if joined.logical_time_implementation_name != "ExampleSecondsTime":
+    raise SystemExit(f"unexpected logical times: {joined.logical_time_implementation_name}")
+rti.enable_time_regulation(encode_time(0, 500))  # an interval is bytes too
+rti.time_advance_request(encode_time(10))
+```
+
+With one of the two standardized implementations, `joined.time_kind` is set and everything is as after a
+Join of the standard. Otherwise it is `None`, a plain number is a `TypeError`, and `time_kind()` raises
+`CouldNotCreateLogicalTimeFactory`. Within a callback, `callback_time_implementation_name()` names the
+implementation of its times, also when the callback arrives after the resignation. For a type checker, a
+logical time received is `LogicalTime | Any`: a method that overrides a callback may declare
+`time: LogicalTime | bytes`.
 
 ### FOM modules named by URL
 
@@ -285,6 +325,11 @@ A few methods of `RtiAmbassador` are not services of the standard; they have the
   services of 12.8 (Connect, Disconnect, Join, Resign and the two Evoke services) raise
   `CallNotAllowedFromWithinCallback`.
 
+* `join_raw(federate_type, federation_name, *, federate_name=None, additional_fom_modules=None)` joins a
+  federation execution whatever its logical time implementation, and
+  `callback_time_implementation_name()` names the one of a callback (see
+  [Other logical time implementations](#other-logical-time-implementations)).
+
 ## Encoding values
 
 Attribute and parameter values are `bytes`. `microrti.encoding` converts them by the name of the data
@@ -345,9 +390,9 @@ and `codec.parameter_data_type(...)` give the data type the FOM declares. The do
   service that waits for the answer of an RTI that has gone silent: that call ends when the connection
   is declared lost (see `FED_TIMEOUT_RECONNECT`), or at the time limit of a handle made by
   `with_call_timeout`.
-* The logical time representations are the two standardized ones, `HLAinteger64Time` and
-  `HLAfloat64Time`. Joining a federation execution that uses another one raises
-  `CouldNotCreateLogicalTimeFactory`.
+* The package has classes for the two standardized logical time implementations, `HLAinteger64Time` and
+  `HLAfloat64Time`. The times of another one are `bytes`, in a federation execution joined with
+  `join_raw`; this was tried against a test RTI only.
 * The conveyed regions of a callback are a `list` of `dict` and not a set, because a `dict` cannot be an
   element of a `set`.
 * The wheels use the stable ABI of CPython 3.11; they do not load in a free-threaded build of Python.
