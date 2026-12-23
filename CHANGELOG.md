@@ -6,6 +6,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-23
+
+On top of the MicroRTI Rust crates 0.8.0 (they were 0.7.3), whose changelog says more: what changes there is
+in the server, which this package does not have. A federate needs no change.
+
 ### Added
 
 - `RtiAmbassador.join_raw(federate_type, federation_name, *, federate_name=None,
