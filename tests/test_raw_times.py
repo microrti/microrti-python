@@ -238,7 +238,7 @@ def test_every_service_with_a_time_sends_its_bytes(service: tuple[Any, ...]) -> 
     getattr(rti, method)(**{**arguments, name: NOON[::-1]})
     assert link.take_printed_requests() != [first]
 
-    # Every exception of the RTI, and an answer of another service.
+    # Every exception of the RTI.
     for exception in EXCEPTIONS:
         link.push_exception(exception, f"details of {exception}")
         with pytest.raises(getattr(microrti, exception), match=f"details of {exception}"):
