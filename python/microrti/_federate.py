@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from ._enums import (
@@ -105,7 +105,7 @@ class FederateAmbassador:
     def initiate_federate_save(self, label: str) -> None:
         """Initiate Federate Save callback (4.20); wire message `InitiateFederateSave`."""
 
-    def initiate_federate_save_with_time(self, label: str, time: LogicalTime) -> None:
+    def initiate_federate_save_with_time(self, label: str, time: LogicalTime | Any) -> None:
         """Initiate Federate Save callback (4.20); wire message `InitiateFederateSaveWithTime`."""
 
     def federation_saved(self) -> None:
@@ -195,7 +195,7 @@ class FederateAmbassador:
         transportation_type: TransportationTypeHandle,
         producing_federate: FederateHandle,
         sent_regions: list[dict[DimensionHandle, RangeBounds]] | None,
-        time: LogicalTime,
+        time: LogicalTime | Any,
         sent_order_type: OrderType,
         received_order_type: OrderType,
         retraction: MessageRetractionHandle | None,
@@ -221,7 +221,7 @@ class FederateAmbassador:
         transportation_type: TransportationTypeHandle,
         producing_federate: FederateHandle,
         sent_regions: list[dict[DimensionHandle, RangeBounds]] | None,
-        time: LogicalTime,
+        time: LogicalTime | Any,
         sent_order_type: OrderType,
         received_order_type: OrderType,
         retraction: MessageRetractionHandle | None,
@@ -247,7 +247,7 @@ class FederateAmbassador:
         user_supplied_tag: bytes,
         transportation_type: TransportationTypeHandle,
         producing_federate: FederateHandle,
-        time: LogicalTime,
+        time: LogicalTime | Any,
         sent_order_type: OrderType,
         received_order_type: OrderType,
         retraction: MessageRetractionHandle | None,
@@ -267,7 +267,7 @@ class FederateAmbassador:
         object_instance: ObjectInstanceHandle,
         user_supplied_tag: bytes,
         producing_federate: FederateHandle,
-        time: LogicalTime,
+        time: LogicalTime | Any,
         sent_order_type: OrderType,
         received_order_type: OrderType,
         retraction: MessageRetractionHandle | None,
@@ -418,16 +418,16 @@ class FederateAmbassador:
     ) -> None:
         """Inform Attribute Ownership callback (7.18); wire message `AttributeIsOwnedByRTI`."""
 
-    def time_regulation_enabled(self, time: LogicalTime) -> None:
+    def time_regulation_enabled(self, time: LogicalTime | Any) -> None:
         """Time Regulation Enabled callback (8.3); wire message `TimeRegulationEnabled`."""
 
-    def time_constrained_enabled(self, time: LogicalTime) -> None:
+    def time_constrained_enabled(self, time: LogicalTime | Any) -> None:
         """Time Constrained Enabled callback (8.6); wire message `TimeConstrainedEnabled`."""
 
-    def flush_queue_grant(self, time: LogicalTime, optimistic_time: LogicalTime) -> None:
+    def flush_queue_grant(self, time: LogicalTime | Any, optimistic_time: LogicalTime | Any) -> None:
         """Flush Queue Grant callback (8.13); wire message `FlushQueueGrant`."""
 
-    def time_advance_grant(self, time: LogicalTime) -> None:
+    def time_advance_grant(self, time: LogicalTime | Any) -> None:
         """Time Advance Grant callback (8.14); wire message `TimeAdvanceGrant`."""
 
     def request_retraction(self, retraction: MessageRetractionHandle) -> None:

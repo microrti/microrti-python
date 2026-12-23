@@ -16,6 +16,7 @@ from ._types import (
     LogicalTime,
     LogicalTimeInterval,
     RangeBounds,
+    RawJoinResult,
     TimeKind,
 )
 from .callbacks import Callback
@@ -415,6 +416,10 @@ class _MockLink:
     def __init__(self) -> None: ...
     def ambassador(self) -> RtiAmbassador: ...
     def take_requests(self) -> list[str]: ...
+    def take_printed_requests(self) -> list[str]: ...
+    def use_time(self, logical_time_implementation_name: str, time: bytes | None) -> None: ...
+    def push_timed_callbacks(self, time: bytes) -> list[str]: ...
+    def push_grant_without_time(self) -> None: ...
     def push_exception(self, exception_name: str, details: str) -> None: ...
     def push_no_reply(self) -> None: ...
     def push_callback(self, label: str) -> int: ...
@@ -471,7 +476,15 @@ class RtiAmbassador:
     def time_kind(self) -> TimeKind:
         """The time representation of the joined federation execution.
 
-        Raises `NotConnected` or `FederateNotExecutionMember`.
+        Raises `NotConnected` or `FederateNotExecutionMember`, and `CouldNotCreateLogicalTimeFactory` when
+        `join_raw` joined a federation execution whose logical times are `bytes`.
+        """
+    def callback_time_implementation_name(self) -> str | None:
+        """The name of the logical time implementation the times of a callback are in (an extension).
+
+        Invoked by a callback, it names the implementation of that callback, also of one delivered after
+        Resign Federation Execution. Elsewhere: of the latest successful Join of the connection, `None`
+        before the first one and without a connection.
         """
     def with_call_timeout(self, timeout: float | None) -> RtiAmbassador:
         """Another handle of the same ambassador whose services wait at most `timeout` seconds for the RTI.
@@ -547,6 +560,21 @@ class RtiAmbassador:
         additional_fom_modules: Iterable[_Module] | _Module,
     ) -> JoinResult:
         """Join Federation Execution service (4.11); wire message `JoinFederationExecutionWithNameAndModulesRequest`."""
+    def join_raw(
+        self,
+        federate_type: str,
+        federation_name: str,
+        *,
+        federate_name: str | None = None,
+        additional_fom_modules: Iterable[_Module] | _Module | None = None,
+    ) -> RawJoinResult:
+        """Join Federation Execution service (4.11) whatever the logical time implementation (an extension).
+
+        When it is none of the two standardized ones, `time_kind` of the result is `None` and the logical
+        times and intervals of the federation execution are `bytes`, which the federate encodes and decodes
+        as the implementation defines (4.1.5): in the arguments and results of the services and in the
+        arguments of the callbacks. The other four Joins raise `CouldNotCreateLogicalTimeFactory` then.
+        """
     def resign_federation_execution(self, resign_action: ResignAction) -> None:
         """Resign Federation Execution service (4.12); wire message `ResignFederationExecutionRequest`."""
     def evoke_callback(self, approximate_minimum_time: float) -> bool:

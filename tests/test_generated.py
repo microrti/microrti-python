@@ -341,11 +341,9 @@ def test_every_service_of_the_rust_client_has_its_python_method() -> None:
         r"^    pub fn (\w+)\(", ambassador[ambassador.index("impl RtiAmbassador {") :], flags=re.M
     )
     constructors = {"new", "with_connectors", "with_connector", "with_link", "downgrade"}
-    # For bindings that encode the Federate Protocol messages themselves: this package invokes the typed
-    # services (the generated methods, Connect and Join) and receives callbacks decoded into their classes,
-    # so it joins only the two standardized time implementations and has no use for the name of the time
-    # implementation a raw callback is to be decoded with.
-    raw = {"call_raw", "connect_raw", "join_raw", "callback_time_implementation_name"}
+    # For bindings that encode the Federate Protocol messages themselves, as this one does for the logical
+    # times of `join_raw`: its federates have the services and the callbacks, never the messages.
+    raw = {"call_raw", "connect_raw"}
     assert raw <= set(public)
     rust = set(generated) | (set(public) - constructors - raw)
     python = {name for name in dir(RtiAmbassador) if not name.startswith("_")}

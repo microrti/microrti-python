@@ -267,7 +267,7 @@ class InitiateFederateSaveWithTime(Callback):
 
     label: str
     """Label of the save or restore."""
-    time: LogicalTime
+    time: LogicalTime | Any
     """The timestamp or logical time concerned."""
 
 
@@ -542,7 +542,7 @@ class ReflectAttributeValuesWithTime(Callback):
     """The federate that caused this callback."""
     sent_regions: list[dict[DimensionHandle, RangeBounds]] | None
     """The regions used by the sender. `None` when the RTI provides no value (12.10)."""
-    time: LogicalTime
+    time: LogicalTime | Any
     """The timestamp or logical time concerned."""
     sent_order_type: OrderType
     """Order type the message was sent with."""
@@ -594,7 +594,7 @@ class ReceiveInteractionWithTime(Callback):
     """The federate that caused this callback."""
     sent_regions: list[dict[DimensionHandle, RangeBounds]] | None
     """The regions used by the sender. `None` when the RTI provides no value (12.10)."""
-    time: LogicalTime
+    time: LogicalTime | Any
     """The timestamp or logical time concerned."""
     sent_order_type: OrderType
     """Order type the message was sent with."""
@@ -646,7 +646,7 @@ class ReceiveDirectedInteractionWithTime(Callback):
     """The transportation type."""
     producing_federate: FederateHandle
     """The federate that caused this callback."""
-    time: LogicalTime
+    time: LogicalTime | Any
     """The timestamp or logical time concerned."""
     sent_order_type: OrderType
     """Order type the message was sent with."""
@@ -686,7 +686,7 @@ class RemoveObjectInstanceWithTime(Callback):
     """The tag supplied by the federate that caused this callback."""
     producing_federate: FederateHandle
     """The federate that caused this callback."""
-    time: LogicalTime
+    time: LogicalTime | Any
     """The timestamp or logical time concerned."""
     sent_order_type: OrderType
     """Order type the message was sent with."""
@@ -992,7 +992,7 @@ class TimeRegulationEnabled(Callback):
     method: ClassVar[str] = "time_regulation_enabled"
     clause: ClassVar[str] = "8.3"
 
-    time: LogicalTime
+    time: LogicalTime | Any
     """The timestamp or logical time concerned."""
 
 
@@ -1004,7 +1004,7 @@ class TimeConstrainedEnabled(Callback):
     method: ClassVar[str] = "time_constrained_enabled"
     clause: ClassVar[str] = "8.6"
 
-    time: LogicalTime
+    time: LogicalTime | Any
     """The timestamp or logical time concerned."""
 
 
@@ -1016,9 +1016,9 @@ class FlushQueueGrant(Callback):
     method: ClassVar[str] = "flush_queue_grant"
     clause: ClassVar[str] = "8.13"
 
-    time: LogicalTime
+    time: LogicalTime | Any
     """The timestamp or logical time concerned."""
-    optimistic_time: LogicalTime
+    optimistic_time: LogicalTime | Any
     """The optimistic time reported with the grant."""
 
 
@@ -1030,7 +1030,7 @@ class TimeAdvanceGrant(Callback):
     method: ClassVar[str] = "time_advance_grant"
     clause: ClassVar[str] = "8.14"
 
-    time: LogicalTime
+    time: LogicalTime | Any
     """The timestamp or logical time concerned."""
 
 

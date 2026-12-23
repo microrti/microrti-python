@@ -17,6 +17,7 @@ from ._types import (
     LogicalTime,
     LogicalTimeInterval,
     RangeBounds,
+    RawJoinResult,
     TimeKind,
 )
 from .callbacks import Callback
@@ -546,6 +547,10 @@ class _MockLink:
     def __init__(self) -> None: ...
     def ambassador(self) -> RtiAmbassador: ...
     def take_requests(self) -> list[str]: ...
+    def take_printed_requests(self) -> list[str]: ...
+    def use_time(self, logical_time_implementation_name: str, time: bytes | None) -> None: ...
+    def push_timed_callbacks(self, time: bytes) -> list[str]: ...
+    def push_grant_without_time(self) -> None: ...
     def push_exception(self, exception_name: str, details: str) -> None: ...
     def push_no_reply(self) -> None: ...
     def push_callback(self, label: str) -> int: ...
@@ -602,7 +607,15 @@ class RtiAmbassador:
     def time_kind(self) -> TimeKind:
         """The time representation of the joined federation execution.
 
-        Raises `NotConnected` or `FederateNotExecutionMember`.
+        Raises `NotConnected` or `FederateNotExecutionMember`, and `CouldNotCreateLogicalTimeFactory` when
+        `join_raw` joined a federation execution whose logical times are `bytes`.
+        """
+    def callback_time_implementation_name(self) -> str | None:
+        """The name of the logical time implementation the times of a callback are in (an extension).
+
+        Invoked by a callback, it names the implementation of that callback, also of one delivered after
+        Resign Federation Execution. Elsewhere: of the latest successful Join of the connection, `None`
+        before the first one and without a connection.
         """
     def with_call_timeout(self, timeout: float | None) -> RtiAmbassador:
         """Another handle of the same ambassador whose services wait at most `timeout` seconds for the RTI.
@@ -678,6 +691,21 @@ class RtiAmbassador:
         additional_fom_modules: Iterable[_Module] | _Module,
     ) -> JoinResult:
         """Join Federation Execution service (4.11); wire message `JoinFederationExecutionWithNameAndModulesRequest`."""
+    def join_raw(
+        self,
+        federate_type: str,
+        federation_name: str,
+        *,
+        federate_name: str | None = None,
+        additional_fom_modules: Iterable[_Module] | _Module | None = None,
+    ) -> RawJoinResult:
+        """Join Federation Execution service (4.11) whatever the logical time implementation (an extension).
+
+        When it is none of the two standardized ones, `time_kind` of the result is `None` and the logical
+        times and intervals of the federation execution are `bytes`, which the federate encodes and decodes
+        as the implementation defines (4.1.5): in the arguments and results of the services and in the
+        arguments of the callbacks. The other four Joins raise `CouldNotCreateLogicalTimeFactory` then.
+        """
     def resign_federation_execution(self, resign_action: ResignAction) -> None:
         """Resign Federation Execution service (4.12); wire message `ResignFederationExecutionRequest`."""
     def evoke_callback(self, approximate_minimum_time: float) -> bool:
@@ -769,7 +797,7 @@ class RtiAmbassador:
         """Synchronization Point Achieved service (4.17); wire message `SynchronizationPointAchievedRequest`."""
     def request_federation_save(self, label: str) -> None:
         """Request Federation Save service (4.19); wire message `RequestFederationSaveRequest`."""
-    def request_federation_save_with_time(self, label: str, time: LogicalTime | float) -> None:
+    def request_federation_save_with_time(self, label: str, time: LogicalTime | float | BytesLike) -> None:
         """Request Federation Save service (4.19); wire message `RequestFederationSaveWithTimeRequest`."""
     def federate_save_begun(self) -> None:
         """Federate Save Begun service (4.21); wire message `FederateSaveBegunRequest`."""
@@ -915,7 +943,7 @@ class RtiAmbassador:
         object_instance: ObjectInstanceHandle,
         attribute_values: Mapping[AttributeHandle, BytesLike],
         user_supplied_tag: BytesLike,
-        time: LogicalTime | float,
+        time: LogicalTime | float | BytesLike,
     ) -> MessageRetractionHandle | None:
         """Update Attribute Values service (6.10); wire message `UpdateAttributeValuesWithTimeRequest`."""
     def send_interaction(
@@ -930,7 +958,7 @@ class RtiAmbassador:
         interaction_class: InteractionClassHandle,
         parameter_values: Mapping[ParameterHandle, BytesLike],
         user_supplied_tag: BytesLike,
-        time: LogicalTime | float,
+        time: LogicalTime | float | BytesLike,
     ) -> MessageRetractionHandle | None:
         """Send Interaction service (6.12); wire message `SendInteractionWithTimeRequest`."""
     def send_directed_interaction(
@@ -947,7 +975,7 @@ class RtiAmbassador:
         object_instance: ObjectInstanceHandle,
         parameter_values: Mapping[ParameterHandle, BytesLike],
         user_supplied_tag: BytesLike,
-        time: LogicalTime | float,
+        time: LogicalTime | float | BytesLike,
     ) -> MessageRetractionHandle | None:
         """Send Directed Interaction service (6.14); wire message `SendDirectedInteractionWithTimeRequest`."""
     def delete_object_instance(
@@ -960,7 +988,7 @@ class RtiAmbassador:
         self,
         object_instance: ObjectInstanceHandle,
         user_supplied_tag: BytesLike,
-        time: LogicalTime | float,
+        time: LogicalTime | float | BytesLike,
     ) -> MessageRetractionHandle | None:
         """Delete Object Instance service (6.16); wire message `DeleteObjectInstanceWithTimeRequest`."""
     def local_delete_object_instance(self, object_instance: ObjectInstanceHandle) -> None:
@@ -1088,7 +1116,7 @@ class RtiAmbassador:
         """Is Attribute Owned By Federate service (7.19); wire message `IsAttributeOwnedByFederateRequest`."""
 
     # ---- Clause 8: time management ----
-    def enable_time_regulation(self, lookahead: LogicalTimeInterval | float) -> None:
+    def enable_time_regulation(self, lookahead: LogicalTimeInterval | float | BytesLike) -> None:
         """Enable Time Regulation service (8.2); wire message `EnableTimeRegulationRequest`."""
     def disable_time_regulation(self) -> None:
         """Disable Time Regulation service (8.4); wire message `DisableTimeRegulationRequest`."""
@@ -1096,29 +1124,29 @@ class RtiAmbassador:
         """Enable Time Constrained service (8.5); wire message `EnableTimeConstrainedRequest`."""
     def disable_time_constrained(self) -> None:
         """Disable Time Constrained service (8.7); wire message `DisableTimeConstrainedRequest`."""
-    def time_advance_request(self, time: LogicalTime | float) -> None:
+    def time_advance_request(self, time: LogicalTime | float | BytesLike) -> None:
         """Time Advance Request service (8.8); wire message `TimeAdvanceRequestRequest`."""
-    def time_advance_request_available(self, time: LogicalTime | float) -> None:
+    def time_advance_request_available(self, time: LogicalTime | float | BytesLike) -> None:
         """Time Advance Request Available service (8.9); wire message `TimeAdvanceRequestAvailableRequest`."""
-    def next_message_request(self, time: LogicalTime | float) -> None:
+    def next_message_request(self, time: LogicalTime | float | BytesLike) -> None:
         """Next Message Request service (8.10); wire message `NextMessageRequestRequest`."""
-    def next_message_request_available(self, time: LogicalTime | float) -> None:
+    def next_message_request_available(self, time: LogicalTime | float | BytesLike) -> None:
         """Next Message Request Available service (8.11); wire message `NextMessageRequestAvailableRequest`."""
-    def flush_queue_request(self, time: LogicalTime | float) -> None:
+    def flush_queue_request(self, time: LogicalTime | float | BytesLike) -> None:
         """Flush Queue Request service (8.12); wire message `FlushQueueRequestRequest`."""
     def enable_asynchronous_delivery(self) -> None:
         """Enable Asynchronous Delivery service (8.15); wire message `EnableAsynchronousDeliveryRequest`."""
     def disable_asynchronous_delivery(self) -> None:
         """Disable Asynchronous Delivery service (8.16); wire message `DisableAsynchronousDeliveryRequest`."""
-    def query_galt(self) -> LogicalTime | None:
+    def query_galt(self) -> LogicalTime | Any | None:
         """Query GALT service (8.17); wire message `QueryGALTRequest`."""
-    def query_logical_time(self) -> LogicalTime:
+    def query_logical_time(self) -> LogicalTime | Any:
         """Query Logical Time service (8.18); wire message `QueryLogicalTimeRequest`."""
-    def query_lits(self) -> LogicalTime | None:
+    def query_lits(self) -> LogicalTime | Any | None:
         """Query LITS service (8.19); wire message `QueryLITSRequest`."""
-    def modify_lookahead(self, lookahead: LogicalTimeInterval | float) -> None:
+    def modify_lookahead(self, lookahead: LogicalTimeInterval | float | BytesLike) -> None:
         """Modify Lookahead service (8.20); wire message `ModifyLookaheadRequest`."""
-    def query_lookahead(self) -> LogicalTimeInterval:
+    def query_lookahead(self) -> LogicalTimeInterval | Any:
         """Query Lookahead service (8.21); wire message `QueryLookaheadRequest`."""
     def retract(self, retraction: MessageRetractionHandle) -> None:
         """Retract service (8.22); wire message `RetractRequest`."""
@@ -1223,7 +1251,7 @@ class RtiAmbassador:
         parameter_values: Mapping[ParameterHandle, BytesLike],
         regions: Iterable[RegionHandle],
         user_supplied_tag: BytesLike,
-        time: LogicalTime | float,
+        time: LogicalTime | float | BytesLike,
     ) -> MessageRetractionHandle | None:
         """Send Interaction With Regions service (9.12); wire message `SendInteractionWithRegionsAndTimeRequest`."""
     def request_attribute_value_update_with_regions(

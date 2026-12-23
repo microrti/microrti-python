@@ -1,7 +1,8 @@
 //! The standardized logical time classes (12.4): `HLAinteger64Time`, `HLAfloat64Time` and their intervals.
 //!
 //! In a service argument a plain `int` or `float` is accepted as well and is converted to the
-//! representation of the joined federation execution.
+//! representation of the joined federation execution. The logical times of any other implementation are
+//! `bytes`, see `raw.rs`.
 
 use microrti_client::{ExceptionKind, LogicalTime, LogicalTimeInterval, TimeKind};
 use pyo3::basic::CompareOp;
@@ -273,6 +274,10 @@ fn number<T>(
     float64: impl Fn(f64) -> T,
 ) -> PyResult<T> {
     let py = value.py();
+    if cx.foreign_time {
+        let expected = "bytes, since the federation execution uses a logical time implementation of its own";
+        return Err(type_error(expected, value));
+    }
     if value.is_instance_of::<PyBool>()
         || !(value.is_instance_of::<PyInt>() || value.is_instance_of::<PyFloat>())
     {

@@ -6,17 +6,19 @@
 
 use microrti_client as client;
 use microrti_client::Callback;
+use microrti_client::proto::{self, callback_request::CallbackRequest as WireCallback};
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
 use crate::convert::{ToPy, python_class};
+use crate::raw::Times;
 use crate::sample;
 
-/// Builds the Python value of a callback.
+/// Builds the Python value of a callback; `times` has its logical times when they are bytes.
 ///
 /// The match has no wildcard arm and every pattern names all the fields: a callback or a callback
 /// argument of the Rust client that this binding does not know does not compile.
-pub fn callback_to_py(py: Python<'_>, callback: Callback) -> PyResult<Py<PyAny>> {
+pub fn callback_to_py(py: Python<'_>, callback: Callback, mut times: Times) -> PyResult<Py<PyAny>> {
     let (class, arguments): (&str, Vec<Py<PyAny>>) = match callback {
         Callback::ConnectionLost { fault_description } => {
             ("ConnectionLost", vec![fault_description.to_py(py)?])
@@ -50,7 +52,7 @@ pub fn callback_to_py(py: Python<'_>, callback: Callback) -> PyResult<Py<PyAny>>
         ),
         Callback::InitiateFederateSave { label } => ("InitiateFederateSave", vec![label.to_py(py)?]),
         Callback::InitiateFederateSaveWithTime { label, time } => {
-            ("InitiateFederateSaveWithTime", vec![label.to_py(py)?, time.to_py(py)?])
+            ("InitiateFederateSaveWithTime", vec![label.to_py(py)?, times.next(py, time)?])
         }
         Callback::FederationSaved => ("FederationSaved", Vec::new()),
         Callback::FederationNotSaved { reason } => ("FederationNotSaved", vec![reason.to_py(py)?]),
@@ -149,7 +151,7 @@ pub fn callback_to_py(py: Python<'_>, callback: Callback) -> PyResult<Py<PyAny>>
                 transportation_type.to_py(py)?,
                 producing_federate.to_py(py)?,
                 sent_regions.to_py(py)?,
-                time.to_py(py)?,
+                times.next(py, time)?,
                 sent_order_type.to_py(py)?,
                 received_order_type.to_py(py)?,
                 retraction.to_py(py)?,
@@ -193,7 +195,7 @@ pub fn callback_to_py(py: Python<'_>, callback: Callback) -> PyResult<Py<PyAny>>
                 transportation_type.to_py(py)?,
                 producing_federate.to_py(py)?,
                 sent_regions.to_py(py)?,
-                time.to_py(py)?,
+                times.next(py, time)?,
                 sent_order_type.to_py(py)?,
                 received_order_type.to_py(py)?,
                 retraction.to_py(py)?,
@@ -237,7 +239,7 @@ pub fn callback_to_py(py: Python<'_>, callback: Callback) -> PyResult<Py<PyAny>>
                 user_supplied_tag.to_py(py)?,
                 transportation_type.to_py(py)?,
                 producing_federate.to_py(py)?,
-                time.to_py(py)?,
+                times.next(py, time)?,
                 sent_order_type.to_py(py)?,
                 received_order_type.to_py(py)?,
                 retraction.to_py(py)?,
@@ -261,7 +263,7 @@ pub fn callback_to_py(py: Python<'_>, callback: Callback) -> PyResult<Py<PyAny>>
                 object_instance.to_py(py)?,
                 user_supplied_tag.to_py(py)?,
                 producing_federate.to_py(py)?,
-                time.to_py(py)?,
+                times.next(py, time)?,
                 sent_order_type.to_py(py)?,
                 received_order_type.to_py(py)?,
                 retraction.to_py(py)?,
@@ -365,16 +367,35 @@ pub fn callback_to_py(py: Python<'_>, callback: Callback) -> PyResult<Py<PyAny>>
         Callback::AttributeIsOwnedByRti { object_instance, attributes } => {
             ("AttributeIsOwnedByRti", vec![object_instance.to_py(py)?, attributes.to_py(py)?])
         }
-        Callback::TimeRegulationEnabled { time } => ("TimeRegulationEnabled", vec![time.to_py(py)?]),
-        Callback::TimeConstrainedEnabled { time } => ("TimeConstrainedEnabled", vec![time.to_py(py)?]),
+        Callback::TimeRegulationEnabled { time } => ("TimeRegulationEnabled", vec![times.next(py, time)?]),
+        Callback::TimeConstrainedEnabled { time } => ("TimeConstrainedEnabled", vec![times.next(py, time)?]),
         Callback::FlushQueueGrant { time, optimistic_time } => {
-            ("FlushQueueGrant", vec![time.to_py(py)?, optimistic_time.to_py(py)?])
+            ("FlushQueueGrant", vec![times.next(py, time)?, times.next(py, optimistic_time)?])
         }
-        Callback::TimeAdvanceGrant { time } => ("TimeAdvanceGrant", vec![time.to_py(py)?]),
+        Callback::TimeAdvanceGrant { time } => ("TimeAdvanceGrant", vec![times.next(py, time)?]),
         Callback::RequestRetraction { retraction } => ("RequestRetraction", vec![retraction.to_py(py)?]),
     };
     let class = python_class(py, "microrti.callbacks", class)?;
     Ok(class.call1(PyTuple::new(py, arguments)?)?.unbind())
+}
+
+/// The logical times a callback request carries, in the order of the arguments of the callback.
+pub fn logical_times(request: &mut proto::CallbackRequest) -> Vec<&mut proto::LogicalTime> {
+    let times = match request.callback_request.as_mut() {
+        Some(WireCallback::InitiateFederateSaveWithTime(message)) => vec![message.time.as_mut()],
+        Some(WireCallback::ReflectAttributeValuesWithTime(message)) => vec![message.time.as_mut()],
+        Some(WireCallback::ReceiveInteractionWithTime(message)) => vec![message.time.as_mut()],
+        Some(WireCallback::ReceiveDirectedInteractionWithTime(message)) => vec![message.time.as_mut()],
+        Some(WireCallback::RemoveObjectInstanceWithTime(message)) => vec![message.time.as_mut()],
+        Some(WireCallback::TimeRegulationEnabled(message)) => vec![message.time.as_mut()],
+        Some(WireCallback::TimeConstrainedEnabled(message)) => vec![message.time.as_mut()],
+        Some(WireCallback::FlushQueueGrant(message)) => {
+            vec![message.time.as_mut(), message.optimistic_time.as_mut()]
+        }
+        Some(WireCallback::TimeAdvanceGrant(message)) => vec![message.time.as_mut()],
+        _ => Vec::new(),
+    };
+    times.into_iter().flatten().collect()
 }
 
 /// One value of every callback, in the order of the `CallbackRequest` alternatives.

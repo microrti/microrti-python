@@ -1,13 +1,16 @@
 //! The bridge from the Rust client's federate ambassador to Python code.
 //!
-//! [`PyFederate`] is the `FederateAmbassador` the Rust client owns. For every callback it attaches to the
-//! interpreter, builds the callback value and calls the Python target. A Python exception becomes the
+//! [`PyFederate`] is the `RawFederateAmbassador` the Rust client owns. For every callback it decodes the
+//! request message, attaches to the interpreter, builds the callback value and calls the Python target. A Python exception becomes the
 //! `FederateInternalError` the Rust client reports to the RTI; nothing here panics.
 
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
-use microrti_client::{Callback, CallbackResult, ExceptionKind, FederateAmbassador, FederateInternalError};
+use microrti_client::{
+    Callback, CallbackResult, ExceptionKind, FederateInternalError, RawFederateAmbassador, WeakRtiAmbassador,
+    proto,
+};
 use pyo3::exceptions::{PyException, PyTypeError};
 use pyo3::gc::{PyTraverseError, PyVisit};
 use pyo3::prelude::*;
@@ -15,6 +18,7 @@ use pyo3::types::PyDict;
 
 use crate::errors::is_kind;
 use crate::generated_callbacks::callback_to_py;
+use crate::raw::{self, Times};
 
 /// What one connection shares between the Python `RtiAmbassador` and the federate ambassador given to
 /// the Rust client.
@@ -81,20 +85,35 @@ pub fn callback_target(federate_ambassador: &Bound<'_, PyAny>) -> PyResult<Optio
 /// The federate ambassador given to the Rust client.
 pub struct PyFederate {
     slot: Arc<Slot>,
+    /// The ambassador of the connection, which knows the logical time implementation of a callback; weak,
+    /// since it owns this federate ambassador.
+    rti: Option<WeakRtiAmbassador>,
 }
 
 impl PyFederate {
-    /// The federate ambassador that delivers to `slot`.
-    pub fn new(slot: Arc<Slot>) -> Self {
-        PyFederate { slot }
+    /// The federate ambassador that delivers to `slot` the callbacks of a connection of `rti`.
+    pub fn new(slot: Arc<Slot>, rti: Option<WeakRtiAmbassador>) -> Self {
+        PyFederate { slot, rti }
     }
 
-    fn deliver(&self, py: Python<'_>, callback: Callback) -> CallbackResult {
+    /// Hands a decoded callback to Python, from a thread that is not attached to the interpreter.
+    pub fn handle(&self, callback: Callback, times: Times) -> CallbackResult {
+        let shutting_down = || FederateInternalError::new("the Python interpreter is shutting down");
+        let Some(_pass) = Pass::enter() else {
+            return Err(shutting_down());
+        };
+        match Python::try_attach(|py| self.deliver(py, callback, times)) {
+            Some(result) => result,
+            None => Err(shutting_down()),
+        }
+    }
+
+    fn deliver(&self, py: Python<'_>, callback: Callback, times: Times) -> CallbackResult {
         let name = callback.name();
         let Some(target) = self.slot.target(py) else {
             return Ok(());
         };
-        match callback_to_py(py, callback).and_then(|value| target.bind(py).call1((value,))) {
+        match callback_to_py(py, callback, times).and_then(|value| target.bind(py).call1((value,))) {
             Ok(_) => Ok(()),
             Err(error) => Err(self.failed(py, name, error)),
         }
@@ -130,16 +149,13 @@ fn log_failure(py: Python<'_>, name: &str, error: &PyErr) {
     let _ = log();
 }
 
-impl FederateAmbassador for PyFederate {
-    fn handle_callback(&mut self, callback: Callback) -> CallbackResult {
-        let shutting_down = || FederateInternalError::new("the Python interpreter is shutting down");
-        let Some(_pass) = Pass::enter() else {
-            return Err(shutting_down());
-        };
-        match Python::try_attach(|py| self.deliver(py, callback)) {
-            Some(result) => result,
-            None => Err(shutting_down()),
-        }
+impl RawFederateAmbassador for PyFederate {
+    fn handle_callback_request(&mut self, request: proto::CallbackRequest) -> CallbackResult {
+        // Asked from within the callback, the ambassador names the implementation of this callback.
+        let implementation = || self.rti.as_ref()?.upgrade()?.callback_time_implementation_name();
+        let (callback, times) = raw::decode(request, implementation)
+            .map_err(|error| FederateInternalError::new(format!("cannot decode the callback: {error}")))?;
+        self.handle(callback, times)
     }
 }
 

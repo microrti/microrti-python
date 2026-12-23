@@ -10,8 +10,8 @@ use std::time::Duration;
 use microrti_client::{
     AttributeSetRegionSetPair, Bytes, ConfigurationResult, ConveyedRegion, DimensionHandle,
     FederateHandleSaveStatusPair, FederateRestoreStatus, FederationExecutionInformation,
-    FederationExecutionMemberInformation, JoinResult, MessageRetractionReturn, RangeBounds, TimeKind,
-    TimeQueryReturn,
+    FederationExecutionMemberInformation, JoinResult, MessageRetractionReturn, RangeBounds, RawJoinResult,
+    TimeKind, TimeQueryReturn,
 };
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -23,8 +23,12 @@ use pyo3::types::{
 /// What a conversion needs to know about the federate's situation.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Cx {
-    /// Time representation of the joined federation execution; `None` while not joined.
+    /// Time representation of the joined federation execution; `None` while not joined, and while joined
+    /// to one whose logical time implementation is the federate's own.
     pub time: Option<TimeKind>,
+    /// True while joined to a federation execution whose logical time implementation is the federate's
+    /// own: its logical times are bytes.
+    pub foreign_time: bool,
 }
 
 /// Reads a service argument.
@@ -344,6 +348,17 @@ impl ToPy for JoinResult {
             self.time_kind.to_py(py)?,
         );
         Ok(types_class(py, "JoinResult")?.call1(arguments)?.unbind())
+    }
+}
+
+impl ToPy for RawJoinResult {
+    fn to_py(self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let arguments = (
+            self.federate_handle.to_py(py)?,
+            self.logical_time_implementation_name,
+            self.time_kind.to_py(py)?,
+        );
+        Ok(types_class(py, "RawJoinResult")?.call1(arguments)?.unbind())
     }
 }
 
