@@ -1,8 +1,9 @@
 //! The bridge from the Rust client's federate ambassador to Python code.
 //!
 //! [`PyFederate`] is the `RawFederateAmbassador` the Rust client owns. For every callback it decodes the
-//! request message, attaches to the interpreter, builds the callback value and calls the Python target. A Python exception becomes the
-//! `FederateInternalError` the Rust client reports to the RTI; nothing here panics.
+//! request message, attaches to the interpreter, builds the callback value and calls the Python target. A
+//! Python exception becomes the `FederateInternalError` the Rust client reports to the RTI; nothing here
+//! panics.
 
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
