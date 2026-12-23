@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-23
+
+On top of the MicroRTI Rust crates 0.7.3 (they were 0.7.2), whose changelog says more: the fixes are in
+the listeners of the RTI on Windows and in its administration API, which this package does not have. The
+Python API does not change, and a federate needs no change.
+
 ## [0.6.1] - 2026-12-22
 
 On top of the MicroRTI Rust crates 0.7.2 (they were 0.7.1), whose changelog says more: among others,
