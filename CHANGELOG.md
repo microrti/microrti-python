@@ -6,6 +6,16 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-24
+
+On top of the MicroRTI Rust crates 0.8.1 (they were 0.8.0). A federate needs no change.
+
+### Fixed
+
+- A thread that evoked the callbacks of an `RtiAmbassador` in a loop could keep every other thread that evoked
+  the same one, or disconnected it, waiting for as long as the loop lasted. They now take turns.
+- The errors about logical times of another implementation no longer name methods of the Rust client.
+
 ## [0.7.0] - 2026-12-23
 
 On top of the MicroRTI Rust crates 0.8.0 (they were 0.7.3), whose changelog says more: what changes there is

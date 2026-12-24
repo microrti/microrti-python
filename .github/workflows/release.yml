@@ -22,7 +22,7 @@ env:
   # The release of MicroRTI whose crates Cargo.lock takes. The tests of the Linux wheels run against its
   # `microrti` server (the archives for musl, whose SHA-256 are in the matrix of `build`) and the `chat`
   # federate built from its sources.
-  MICRORTI_REF: v0.8.0
+  MICRORTI_REF: v0.8.1
 
 jobs:
   version:
@@ -75,19 +75,19 @@ jobs:
           - platform: manylinux_2_28
             arch: x86_64
             runner: ubuntu-24.04
-            sha256: b22edc6964ef4ff8620ea9dbed71045b92854bbc8bdd1c82e6789c3bad91d75d
+            sha256: 45c3a242f3f69dbabed60c37597ad227d0efcb169ef8ce6d5a207cfd42aa699d
           - platform: musllinux_1_2
             arch: x86_64
             runner: ubuntu-24.04
-            sha256: b22edc6964ef4ff8620ea9dbed71045b92854bbc8bdd1c82e6789c3bad91d75d
+            sha256: 45c3a242f3f69dbabed60c37597ad227d0efcb169ef8ce6d5a207cfd42aa699d
           - platform: manylinux_2_28
             arch: aarch64
             runner: ubuntu-24.04-arm
-            sha256: a071c74a253bad9c66f5ed1a4d1491cc491c99b2222d6589c47693bcb57308f4
+            sha256: d9d12311f307620c8af6ec1247e254da0190caca97d8efe89ab604fc341e434c
           - platform: musllinux_1_2
             arch: aarch64
             runner: ubuntu-24.04-arm
-            sha256: a071c74a253bad9c66f5ed1a4d1491cc491c99b2222d6589c47693bcb57308f4
+            sha256: d9d12311f307620c8af6ec1247e254da0190caca97d8efe89ab604fc341e434c
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Fetch the MicroRTI server of the release
