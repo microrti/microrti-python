@@ -6,6 +6,29 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-29
+
+On top of the MicroRTI Rust crates 0.8.2 (they were 0.8.1). A federate needs no change, unless it evokes with a
+minimum time of zero in a loop: see below.
+
+### Fixed
+
+- Over the network, `evoke_callback`, `evoke_multiple_callbacks` and their `_counted` forms no longer wait a
+  millisecond or two more than asked, which limited a federate of the `EVOKED` model to less than a thousand
+  callbacks a second. A minimum time of zero now returns at once when nothing is there: a loop that relied on
+  that wait to leave the processor alone has to give a minimum time.
+- Callbacks in progress on several threads that close, disconnect or drop the `RtiAmbassador` of each other,
+  disable or evoke each other's callbacks no longer wait for each other for ever, nor panic on macOS. The call
+  that would close the circle does not wait; what it asks for is done all the same. In that one place
+  `connect`, after a lost connection, raises `RTIinternalError` instead of blocking.
+- `close` on one thread no longer takes away the federate ambassador of a `connect` that succeeds on another
+  thread at the same moment, which left a connection whose callbacks reached nobody.
+- In the `EVOKED` model, `close` and `disconnect` return after the federate ambassador is dropped also when the
+  thread that evoked the last callback drops it.
+- An RTI inside the process (`EmbeddedRti`): registering, updating and deleting object instances no longer
+  takes a time proportional to the number of instances of the federation execution, and the memory kept about
+  a federate no longer grows with the instances that were deleted.
+
 ## [0.7.1] - 2026-12-24
 
 On top of the MicroRTI Rust crates 0.8.1 (they were 0.8.0). A federate needs no change.
