@@ -6,6 +6,27 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-29
+
+On top of the MicroRTI Rust crates 0.8.3 (they were 0.8.2). A federate needs no change.
+
+### Fixed
+
+- `close` and `disconnect` no longer wait for an Evoke that another thread began at the same moment and that
+  finds no connection. They lasted as long as its minimum time: a federate with a thread that evokes in a loop
+  met it now and then. Nor do they wait for the callback or the Evoke in progress of the next connection, when
+  another thread connects again before they have returned.
+- A callback that evokes another `RtiAmbassador`, while that one connects again after a loss and waits for a
+  callback which in turn waits for the first, no longer waits until the end of the minimum time of the Evoke.
+- Over the network on Windows, `connect` and the reconnection after a lost connection try again when the system
+  answers that it has no local port (error 10055), which it does now and then with thousands of ports free.
+
+### Known limit
+
+- Since 0.7.2, `close` and `disconnect` can return just before a callback begins, in one rare circle: it goes
+  through the drop of the federate ambassador of an earlier connection, while the `RtiAmbassador` is connected
+  again and receives callbacks.
+
 ## [0.7.2] - 2026-12-29
 
 On top of the MicroRTI Rust crates 0.8.2 (they were 0.8.1). A federate needs no change, unless it evokes with a
