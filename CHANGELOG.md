@@ -6,6 +6,24 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-30
+
+On top of the MicroRTI Rust crates 0.8.4 (they were 0.8.3). A federate needs no change.
+
+### Fixed
+
+In the Rust client this package is built on:
+
+- No callback begins any more once `close` or `disconnect` has returned. Since 0.7.2 one could, in the rare
+  circle that the notes of 0.7.3 describe as a known limit.
+- No deadlock any more when a callback evokes another `RtiAmbassador` while a thread connects that one again
+  after a loss, and the federate ambassador of the lost connection is being dropped and closes the
+  `RtiAmbassador` of that callback, or evokes its own.
+- `connect` no longer fails with `RTIinternalError` because the federate ambassador of an older connection than
+  the last one is still being dropped: it does not wait for that.
+- `disconnect` ends the connection it was called on and no other. When another thread ended that one and
+  connected again before the RTI had answered, the new connection was ended as well.
+
 ## [0.7.3] - 2026-12-29
 
 On top of the MicroRTI Rust crates 0.8.3 (they were 0.8.2). A federate needs no change.
